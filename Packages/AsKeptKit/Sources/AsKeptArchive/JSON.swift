@@ -1,3 +1,4 @@
+import CoreFoundation
 import Foundation
 
 enum JSONText {
@@ -43,15 +44,23 @@ enum JSONText {
             return .array(array.map { normalize($0) })
         }
         if let text = value as? String { return .string(text) }
-        if type(of: value) == Bool.self, let flag = value as? Bool { return .bool(flag) }
+        if isJSONBoolean(value) {
+            if let flag = value as? Bool { return .bool(flag) }
+            if let number = value as? NSNumber { return .bool(number.boolValue) }
+            return .null
+        }
         if let number = value as? NSNumber {
-            if CFGetTypeID(number) == CFBooleanGetTypeID() {
-                return .bool(number.boolValue)
-            }
             return .number(number.stringValue)
         }
         if let text = value as? CustomStringConvertible { return .number(text.description) }
         return .null
+    }
+
+    /// JSON `true` and `false` must stay booleans. They are NSNumber values, and
+    /// `is Bool` is also true for the integers 0 and 1, so the CoreFoundation type decides.
+    private static func isJSONBoolean(_ value: Any) -> Bool {
+        guard let number = value as? NSNumber else { return type(of: value) == Bool.self }
+        return CFGetTypeID(number) == CFBooleanGetTypeID()
     }
 
     private static func render(_ value: Node, indent: Int) -> String {

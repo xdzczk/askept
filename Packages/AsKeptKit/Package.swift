@@ -4,6 +4,10 @@ import PackageDescription
 
 let package = Package(
     name: "AsKeptKit",
+    platforms: [
+        .macOS(.v15),
+        .iOS(.v18),
+    ],
     products: [
         .library(name: "AsKeptCore", targets: ["AsKeptCore"]),
         .library(name: "AsKeptStore", targets: ["AsKeptStore"]),

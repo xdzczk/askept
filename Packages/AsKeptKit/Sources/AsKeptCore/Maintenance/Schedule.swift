@@ -1,3 +1,4 @@
+import CoreFoundation
 import Foundation
 
 /// A maintenance schedule, or the original JSON of a schedule this version will not evaluate.
@@ -227,12 +228,17 @@ public enum Schedule: Hashable, Sendable {
     }
 
     private static func exactInteger(_ value: Any?) -> Int? {
-        guard let value, let number = value as? NSNumber else { return nil }
-        // JSON 0 and 1 also bridge to Bool, so the boolean check has to be the CoreFoundation type.
-        if CFGetTypeID(number) == CFBooleanGetTypeID() { return nil }
+        guard let value, !isJSONBoolean(value), let number = value as? NSNumber else { return nil }
         let int64 = number.int64Value
         if number.doubleValue != Double(int64) { return nil }
         return Int(exactly: int64)
+    }
+
+    /// JSON `true` and `false` must not read as the integers 1 and 0.
+    /// Those booleans are NSNumber values, and `is Bool` is also true for the integers 0 and 1.
+    private static func isJSONBoolean(_ value: Any) -> Bool {
+        guard let number = value as? NSNumber else { return type(of: value) == Bool.self }
+        return CFGetTypeID(number) == CFBooleanGetTypeID()
     }
 }
 

@@ -35,6 +35,8 @@ jobs:
     container: swift:6.2
     steps:
       - uses: actions/checkout@v4
+      - name: System packages
+        run: apt-get update && apt-get install -y libsqlite3-dev python3
       - name: Build
         run: swift build --package-path Packages/AsKeptKit
       - name: Test
