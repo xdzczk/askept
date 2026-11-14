@@ -4,7 +4,7 @@ The notes below are what this version does and does not protect, so the claims s
 
 ## Reporting
 
-Report a vulnerability privately through GitHub's security advisories for this repository. Please do not open a public issue for an unfixed vulnerability.
+Report a vulnerability privately through [GitHub security advisories](https://github.com/xdzczk/askept/security/advisories/new) for this repository. Please do not open an issue for an unfixed vulnerability.
 
 ## What the device protects
 

@@ -1,31 +1,183 @@
 # AsKept
 
+[![CI](https://github.com/xdzczk/askept/actions/workflows/ci.yml/badge.svg)](https://github.com/xdzczk/askept/actions/workflows/ci.yml)
+[![Swift 6.1](https://img.shields.io/badge/swift-6.1-F05138?logo=swift&logoColor=white)](https://swift.org)
+[![iOS 26](https://img.shields.io/badge/iOS-26-000000?logo=apple&logoColor=white)](https://developer.apple.com/ios/)
+[![macOS 26](https://img.shields.io/badge/macOS-26-000000?logo=apple&logoColor=white)](https://developer.apple.com/macos/)
+
 AsKept is a local record of a physical property. It keeps the house, its spaces and systems, the components in them, the work done on them, and the documents that belong with that history. The record is meant to stay readable for decades, including by tools other than AsKept.
 
-The record lives on the device where it was created. AsKept has no account and does not send the record anywhere. Carrying a copy to another device is a separate record: editing one does not change the other.
+The record lives on the device where it was created. AsKept has no account and does not send the record anywhere. A copy carried to another device is a separate record: editing one does not change the other.
+
+## Table of contents
+
+- [At a glance](#at-a-glance)
+- [Features](#features)
+- [Status](#status)
+- [Architecture](#architecture)
+- [Tech stack](#tech-stack)
+- [Quick start](#quick-start)
+- [Project structure](#project-structure)
+- [Testing](#testing)
+- [CI](#ci)
+- [Documentation](#documentation)
+- [Contributing](#contributing)
+- [Licence](#licence)
+
+## At a glance
+
+| Area | Value |
+| --- | --- |
+| App | iPhone and Mac, SwiftUI |
+| App deployment | iOS 26.0 and macOS 26.0 |
+| Package | `Packages/AsKeptKit`, Swift tools 6.1, language mode Swift 6 |
+| Package platforms | macOS 15 and iOS 18 |
+| Store | One SQLite database per property, through GRDB |
+| Copy | `.askept` ZIP, optionally wrapped in an age passphrase file |
+| Marketing version | 0.1.0, untagged |
+| Identifiers | `provisional.askept.app` and `provisional.askept.record`, until replaced locally |
+
+## Features
+
+On iPhone the sections are tabs. On Mac they are a sidebar.
+
+| Surface | What it holds |
+| --- | --- |
+| Now | What is due, overdue, or inside its early window, plus a reminder when a copy has not been made for 90 days |
+| Property | Spaces, systems, and the components installed in them |
+| Timeline | The work, in the order it is recorded, keeping a year that has no month |
+| Documents | Files stored by their SHA-256 |
+| Search | An FTS5 index of the open record |
+
+Settings holds reminders for this device, a sample property, and export and restore of a copy. An unencrypted copy says that anyone with the file can read it. An encrypted copy uses an age v1 passphrase. The passphrase is not stored, and a forgotten passphrase cannot be recovered.
+
+A file this version does not fully understand is held. It can be read, and it is not edited.
 
 ## Status
 
-The record can be created, maintained, searched, and copied. History keeps the precision of a date, including a year with no month. Maintenance can be logged or skipped, and reminders on this device follow the planner. Documents are stored by their SHA-256. An `.askept` file is a ZIP of `record.json` and those documents. A file this version does not fully understand is held and is not edited. Search is an FTS5 index. A copy can be wrapped with an age passphrase; an unencrypted copy says so, and a forgotten passphrase cannot be recovered. Two weeks of use on a real house, and a TestFlight build, are still to be done by hand.
+The record can be created, maintained, searched, and copied. Two weeks of use on a real house, and a TestFlight build, are still to be done by hand.
 
-The bundle identifier `provisional.askept.app` and the document type `provisional.askept.record` in `App/Config/Base.xcconfig` are provisional. They are not a domain chosen for the project. Replace them in `App/Config/Local.xcconfig` before a file leaves this machine. The implementation plan is `docs/IMPLEMENTATION_PLAN.md`. Schedule results are specified in `spec/maintenance-schedules.md`. The database schema is `docs/schema/schema.sql`.
+The bundle identifier and the document type in `App/Config/Base.xcconfig` are provisional. They are not a domain chosen for the project. Replace them in `App/Config/Local.xcconfig` before a file leaves this machine.
 
-## Tests
+## Architecture
+
+The app is a SwiftUI shell over `Packages/AsKeptKit`.
+
+```
+AsKeptCore
+    ├── AsKeptStore
+    ├── AsKeptArchive
+    └── AsKeptFixtures
+askept-age → AsKeptArchive
+AsKept (app) → Core + Store + Archive
+```
+
+- **Core** owns the record model, dates, schedules, and validation. It does not read the clock, the device time zone, the locale, or a random source, and it does not import the database or SwiftUI.
+- **Store** owns one SQLite database per property, the write path, blobs, and search.
+- **Archive** owns the `.askept` ZIP and the age passphrase wrapper.
+- **Fixtures** owns the demo property.
+- **askept-age** is a small command-line tool used to check that a file written here opens in the `age` program, and the other way around.
+- **App** wires the clock, the library on disk, and the screens. Database work stays off the main actor.
+
+Decisions are in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) and [docs/adr/](docs/adr/).
+
+## Tech stack
+
+| Layer | Technology |
+| --- | --- |
+| UI | SwiftUI |
+| Language | Swift 6 |
+| Persistence | SQLite through GRDB 7.12.0 |
+| Copy | Uncompressed ZIP, optional age v1 passphrase wrapper |
+| Modules | Swift Package Manager |
+| Tests | Swift Testing for the package; XCTest for the app |
+
+## Quick start
+
+```bash
+git clone https://github.com/xdzczk/askept.git
+cd askept
+open App/AsKept.xcodeproj
+```
+
+Select the **AsKept** scheme and a simulator, device, or My Mac, then run.
+
+The package tests do not need the Xcode app:
+
+```bash
+swift test --package-path Packages/AsKeptKit
+```
+
+## Project structure
+
+| Path | Purpose |
+| --- | --- |
+| `App/AsKept.xcodeproj` | App, unit-test, and UI-test targets. Links `Packages/AsKeptKit`. |
+| `App/AsKept/` | SwiftUI shell, screens, and the local library. |
+| `App/Config/` | Bundle identifier and document type. `Local.xcconfig` is git-ignored. |
+| `Packages/AsKeptKit/` | Core, store, archive, fixtures, and the `askept-age` tool. |
+| `spec/` | The record format, schedule specification, test vectors, and example archives. |
+| `docs/` | Implementation plan, architecture decisions, and the schema. |
+| `Scripts/` | Purity, network, copy, and age checks used by CI. |
+| `Branding/` | Name, logo, and icon. These are not under the code licence. |
+
+## Testing
 
 From the repository root:
 
-```sh
+```bash
 swift test --package-path Packages/AsKeptKit
 Scripts/check-core-purity.sh
-xcodebuild -project App/AsKept.xcodeproj -scheme AsKept -destination 'platform=macOS' test
+Scripts/check-no-network.sh
+Scripts/check-copy.sh
+python3 spec/tools/validate_askept.py spec/examples/demo-townhouse.askept
 ```
 
-The date tests read `spec/test-vectors/` and do not use the machine's clock, time zone, or locale.
+Date tests read `spec/test-vectors/` and do not use the machine's clock, time zone, or locale.
+
+The app tests:
+
+```bash
+xcodebuild test \
+  -project App/AsKept.xcodeproj \
+  -scheme AsKept \
+  -destination 'platform=macOS' \
+  -only-testing:AsKeptTests \
+  -skip-testing:AsKeptUITests
+```
+
+## CI
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request. It does not build the Xcode app.
+
+| Job | What it does |
+| --- | --- |
+| `macos` | Builds and tests the package, then tests again with `TZ=Pacific/Kiritimati` and a non-Gregorian locale. Runs the purity, network, and copy checks, validates `spec/examples/demo-townhouse.askept`, and checks an age round trip. |
+| `linux` | The same package tests inside `swift:6.2`, with `TZ=Pacific/Kiritimati`, plus the same checks and the age round trip. |
+
+## Documentation
+
+| Document | Description |
+| --- | --- |
+| [docs/README.md](docs/README.md) | Index of the plan, decisions, schema, and specification. |
+| [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | The decisions the code follows. |
+| [spec/askept-format.md](spec/askept-format.md) | The `.askept` archive. Draft until version 1.0. |
+| [spec/maintenance-schedules.md](spec/maintenance-schedules.md) | How a schedule becomes a date. |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Licence of contributions, and the checks to run. |
+| [SECURITY.md](SECURITY.md) | What this version protects, and how to report a vulnerability. |
+| [TRADEMARKS.md](TRADEMARKS.md) | What a fork may call itself. |
+| [CHANGELOG.md](CHANGELOG.md) | Notable changes. |
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 
 Three different terms apply, and they are not interchangeable.
 
-- **Code** in this repository, including `spec/tools/` when it exists, is under the Unlicense. See the root `LICENSE`.
-- **The As-Kept Record Specification** — the text, schemas, test vectors, and example archives under `spec/` — is published under CC0 1.0. See `spec/LICENSE`.
-- **The AsKept name, logo, application icon, and other brand assets** are covered by neither. They are all rights reserved. See `Branding/LICENSE` and `TRADEMARKS.md`.
+- **Code** in this repository, including `spec/tools/`, is under the Unlicense. See the root [LICENSE](LICENSE).
+- **The As-Kept Record Specification** — the text, schemas, test vectors, and example archives under `spec/` — is published under CC0 1.0. See [spec/LICENSE](spec/LICENSE).
+- **The AsKept name, logo, application icon, and other brand assets** are covered by neither. They are all rights reserved. See [Branding/LICENSE](Branding/LICENSE) and [TRADEMARKS.md](TRADEMARKS.md).
+
+This project follows the [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues through [SECURITY.md](SECURITY.md).
