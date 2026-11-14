@@ -1,0 +1,181 @@
+{
+  "description": "Precision is part of the value. earliest and latest are the arithmetic bounds, not a replacement for the recorded date. A month-only February uses the real length of that February, including leap years.",
+  "accepted": [
+    {
+      "text": "2023",
+      "precision": "year",
+      "earliest": "2023-01-01",
+      "latest": "2023-12-31",
+      "timelineKey": [
+        2023,
+        0,
+        0
+      ]
+    },
+    {
+      "text": "2024-02",
+      "precision": "month",
+      "earliest": "2024-02-01",
+      "latest": "2024-02-29",
+      "timelineKey": [
+        2024,
+        2,
+        0
+      ]
+    },
+    {
+      "text": "2023-02",
+      "precision": "month",
+      "earliest": "2023-02-01",
+      "latest": "2023-02-28",
+      "timelineKey": [
+        2023,
+        2,
+        0
+      ]
+    },
+    {
+      "text": "1900-02",
+      "precision": "month",
+      "earliest": "1900-02-01",
+      "latest": "1900-02-28",
+      "timelineKey": [
+        1900,
+        2,
+        0
+      ]
+    },
+    {
+      "text": "2000-02",
+      "precision": "month",
+      "earliest": "2000-02-01",
+      "latest": "2000-02-29",
+      "timelineKey": [
+        2000,
+        2,
+        0
+      ]
+    },
+    {
+      "text": "2100-02",
+      "precision": "month",
+      "earliest": "2100-02-01",
+      "latest": "2100-02-28",
+      "timelineKey": [
+        2100,
+        2,
+        0
+      ]
+    },
+    {
+      "text": "2023-05-17",
+      "precision": "day",
+      "earliest": "2023-05-17",
+      "latest": "2023-05-17",
+      "timelineKey": [
+        2023,
+        5,
+        17
+      ]
+    },
+    {
+      "text": "2024-02-29",
+      "precision": "day",
+      "earliest": "2024-02-29",
+      "latest": "2024-02-29",
+      "timelineKey": [
+        2024,
+        2,
+        29
+      ]
+    },
+    {
+      "text": "2000-02-29",
+      "precision": "day",
+      "earliest": "2000-02-29",
+      "latest": "2000-02-29",
+      "timelineKey": [
+        2000,
+        2,
+        29
+      ]
+    },
+    {
+      "text": "0001",
+      "precision": "year",
+      "earliest": "0001-01-01",
+      "latest": "0001-12-31",
+      "timelineKey": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "text": "0001-01-01",
+      "precision": "day",
+      "earliest": "0001-01-01",
+      "latest": "0001-01-01",
+      "timelineKey": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "text": "9999-12-31",
+      "precision": "day",
+      "earliest": "9999-12-31",
+      "latest": "9999-12-31",
+      "timelineKey": [
+        9999,
+        12,
+        31
+      ]
+    },
+    {
+      "text": "2023-05",
+      "precision": "month",
+      "earliest": "2023-05-01",
+      "latest": "2023-05-31",
+      "timelineKey": [
+        2023,
+        5,
+        0
+      ]
+    }
+  ],
+  "rejected": [
+    "",
+    "202",
+    "2023-1",
+    "2023-01-1",
+    "2023-13",
+    "2023-00",
+    "2023-02-00",
+    "2023-02-30",
+    "2023-02-29",
+    "1900-02-29",
+    "2023-04-31",
+    "2023/01",
+    "2023/01/01",
+    " 2023",
+    "2023 ",
+    "2023-01-01 ",
+    "+2023",
+    "0000",
+    "0000-01",
+    "0000-01-01",
+    "10000",
+    "2023-1-01",
+    "2023-W01",
+    "20230101",
+    "2023-05-17T00:00:00Z",
+    "2024-02-30",
+    "2023-00-01",
+    "2023-02-2a",
+    "YYYY",
+    "2023-02-29 ",
+    "2100-02-29"
+  ]
+}

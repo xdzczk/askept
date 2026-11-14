@@ -1,0 +1,42 @@
+// swift-tools-version: 6.1
+
+import PackageDescription
+
+let package = Package(
+    name: "AsKeptKit",
+    products: [
+        .library(name: "AsKeptCore", targets: ["AsKeptCore"]),
+        .library(name: "AsKeptStore", targets: ["AsKeptStore"]),
+        .library(name: "AsKeptArchive", targets: ["AsKeptArchive"]),
+        .library(name: "AsKeptFixtures", targets: ["AsKeptFixtures"]),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.0"),
+    ],
+    targets: [
+        .target(name: "AsKeptCore"),
+        .target(
+            name: "AsKeptStore",
+            dependencies: [
+                "AsKeptCore",
+                .product(name: "GRDB", package: "GRDB.swift"),
+            ],
+            resources: [.copy("Schema/schema.sql")]
+        ),
+        .target(name: "AsKeptArchive", dependencies: ["AsKeptCore"]),
+        .target(name: "AsKeptFixtures", dependencies: ["AsKeptCore"]),
+        .testTarget(name: "AsKeptCoreTests", dependencies: ["AsKeptCore"]),
+        .testTarget(
+            name: "AsKeptStoreTests",
+            dependencies: [
+                "AsKeptCore",
+                "AsKeptStore",
+                "AsKeptFixtures",
+                .product(name: "GRDB", package: "GRDB.swift"),
+            ],
+            exclude: ["Fixtures/db/v1.sqlite"]
+        ),
+        .testTarget(name: "AsKeptArchiveTests", dependencies: ["AsKeptArchive"]),
+    ],
+    swiftLanguageModes: [.v6]
+)

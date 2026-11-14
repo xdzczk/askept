@@ -1,0 +1,2464 @@
+{
+  "cases": [
+    {
+      "id": "completion-nothing-since",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15"
+      },
+      "lastResolved": {
+        "opens": "2026-01-15",
+        "closes": "2026-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2027-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2027-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-done-late",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        },
+        {
+          "date": "2027-07-01",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2028-07-01",
+        "closes": "2028-07-01"
+      },
+      "lastResolved": {
+        "opens": "2027-07-01",
+        "closes": "2027-07-01",
+        "outcome": "done"
+      },
+      "lastDone": "2027-07-01",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2028-06-17",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2028-07-01",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-skip-late",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        },
+        {
+          "date": "2027-07-01",
+          "outcome": "skipped"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2028-01-15",
+        "closes": "2028-01-15"
+      },
+      "lastResolved": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15",
+        "outcome": "skipped"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2028-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2028-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-two-skips",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        },
+        {
+          "date": "2027-07-01",
+          "outcome": "skipped"
+        },
+        {
+          "date": "2028-02-01",
+          "outcome": "skipped"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2029-01-15",
+        "closes": "2029-01-15"
+      },
+      "lastResolved": {
+        "opens": "2028-01-15",
+        "closes": "2028-01-15",
+        "outcome": "skipped"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2029-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2029-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-done-after-skips",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        },
+        {
+          "date": "2027-07-01",
+          "outcome": "skipped"
+        },
+        {
+          "date": "2028-02-01",
+          "outcome": "skipped"
+        },
+        {
+          "date": "2029-03-10",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2030-03-10",
+        "closes": "2030-03-10"
+      },
+      "lastResolved": {
+        "opens": "2029-03-10",
+        "closes": "2029-03-10",
+        "outcome": "done"
+      },
+      "lastDone": "2029-03-10",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2030-02-24",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2030-03-10",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-skip-while-due-soon",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        },
+        {
+          "date": "2027-01-05",
+          "outcome": "skipped"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2028-01-15",
+        "closes": "2028-01-15"
+      },
+      "lastResolved": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15",
+        "outcome": "skipped"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2028-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2028-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-two-skips-same-day",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        },
+        {
+          "date": "2027-07-01",
+          "outcome": "skipped"
+        },
+        {
+          "date": "2027-07-01",
+          "outcome": "skipped"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2029-01-15",
+        "closes": "2029-01-15"
+      },
+      "lastResolved": {
+        "opens": "2028-01-15",
+        "closes": "2028-01-15",
+        "outcome": "skipped"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2029-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2029-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-skip-after-neglect",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        },
+        {
+          "date": "2029-07-01",
+          "outcome": "skipped"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2030-01-15",
+        "closes": "2030-01-15"
+      },
+      "lastResolved": {
+        "opens": "2029-01-15",
+        "closes": "2029-01-15",
+        "outcome": "skipped"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2030-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2030-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-skip-before-anchor",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        },
+        {
+          "date": "2026-01-10",
+          "outcome": "skipped"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15"
+      },
+      "lastResolved": {
+        "opens": "2026-01-15",
+        "closes": "2026-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2027-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2027-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-skip-on-anchor-day",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        },
+        {
+          "date": "2026-01-15",
+          "outcome": "skipped"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15"
+      },
+      "lastResolved": {
+        "opens": "2026-01-15",
+        "closes": "2026-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2027-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2027-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-year-only-skip",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        },
+        {
+          "date": "2027",
+          "outcome": "skipped"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2028-01-15",
+        "closes": "2028-01-15"
+      },
+      "lastResolved": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15",
+        "outcome": "skipped"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2028-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2028-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-month-only-skip",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        },
+        {
+          "date": "2027-07",
+          "outcome": "skipped"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2028-01-15",
+        "closes": "2028-01-15"
+      },
+      "lastResolved": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15",
+        "outcome": "skipped"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2028-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2028-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-year-only-skip-in-anchor-year",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        },
+        {
+          "date": "2026",
+          "outcome": "skipped"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15"
+      },
+      "lastResolved": {
+        "opens": "2026-01-15",
+        "closes": "2026-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2027-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2027-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-unrecognised",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        },
+        {
+          "date": "2027-07-01",
+          "outcome": "unrecognised"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2028-01-15",
+        "closes": "2028-01-15"
+      },
+      "lastResolved": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15",
+        "outcome": "unrecognised"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2028-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2028-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-skips-reverse-order",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        },
+        {
+          "date": "2028-02-01",
+          "outcome": "skipped"
+        },
+        {
+          "date": "2027-07-01",
+          "outcome": "skipped"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2029-01-15",
+        "closes": "2029-01-15"
+      },
+      "lastResolved": {
+        "opens": "2028-01-15",
+        "closes": "2028-01-15",
+        "outcome": "skipped"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2029-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2029-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-backfilled-done",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2027-07-01",
+          "outcome": "skipped"
+        },
+        {
+          "date": "2027-03-01",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2029-03-01",
+        "closes": "2029-03-01"
+      },
+      "lastResolved": {
+        "opens": "2028-03-01",
+        "closes": "2028-03-01",
+        "outcome": "skipped"
+      },
+      "lastDone": "2027-03-01",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2029-02-15",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2029-03-01",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-same-day-outcome-order",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        },
+        {
+          "date": "2027-07-01",
+          "outcome": "unrecognised"
+        },
+        {
+          "date": "2027-07-01",
+          "outcome": "skipped"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2029-01-15",
+        "closes": "2029-01-15"
+      },
+      "lastResolved": {
+        "opens": "2028-01-15",
+        "closes": "2028-01-15",
+        "outcome": "unrecognised"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2029-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2029-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-same-day-outcome-order-reversed",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        },
+        {
+          "date": "2027-07-01",
+          "outcome": "skipped"
+        },
+        {
+          "date": "2027-07-01",
+          "outcome": "unrecognised"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2029-01-15",
+        "closes": "2029-01-15"
+      },
+      "lastResolved": {
+        "opens": "2028-01-15",
+        "closes": "2028-01-15",
+        "outcome": "unrecognised"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2029-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2029-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-no-done-nothing",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":24,\"unit\":\"month\"},\"anchor\":\"completion\",\"start\":\"2027-03-01\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":24,\"unit\":\"month\"},\"anchor\":\"completion\",\"start\":\"2027-03-01\"}",
+      "leadDays": 14,
+      "resolutions": [],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2027-03-01",
+        "closes": "2027-03-01"
+      },
+      "lastResolved": null,
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2027-02-15",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2027-03-01",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-skip-before-first-done",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":24,\"unit\":\"month\"},\"anchor\":\"completion\",\"start\":\"2027-03-01\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":24,\"unit\":\"month\"},\"anchor\":\"completion\",\"start\":\"2027-03-01\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2027-03-10",
+          "outcome": "skipped"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2029-03-01",
+        "closes": "2029-03-01"
+      },
+      "lastResolved": {
+        "opens": "2027-03-01",
+        "closes": "2027-03-01",
+        "outcome": "skipped"
+      },
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2029-02-15",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2029-03-01",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-done-after-start-skip",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":24,\"unit\":\"month\"},\"anchor\":\"completion\",\"start\":\"2027-03-01\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":24,\"unit\":\"month\"},\"anchor\":\"completion\",\"start\":\"2027-03-01\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2027-03-10",
+          "outcome": "skipped"
+        },
+        {
+          "date": "2029-05-05",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2031-05-05",
+        "closes": "2031-05-05"
+      },
+      "lastResolved": {
+        "opens": "2029-05-05",
+        "closes": "2029-05-05",
+        "outcome": "done"
+      },
+      "lastDone": "2029-05-05",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2031-04-21",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2031-05-05",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-no-start",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":24,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":24,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2027-03-10",
+          "outcome": "skipped"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "notScheduled",
+      "pending": null,
+      "lastResolved": null,
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "completion-done-without-start",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15"
+      },
+      "lastResolved": {
+        "opens": "2026-01-15",
+        "closes": "2026-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2027-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2027-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-month-end",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":1,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":1,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 7,
+      "resolutions": [
+        {
+          "date": "2026-01-31",
+          "outcome": "done"
+        },
+        {
+          "date": "2026-03-05",
+          "outcome": "skipped"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "overdue",
+      "pending": {
+        "opens": "2026-03-31",
+        "closes": "2026-03-31"
+      },
+      "lastResolved": {
+        "opens": "2026-02-28",
+        "closes": "2026-02-28",
+        "outcome": "skipped"
+      },
+      "lastDone": "2026-01-31",
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "completion-month-end-leap",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":1,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":1,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 7,
+      "resolutions": [
+        {
+          "date": "2024-01-31",
+          "outcome": "done"
+        }
+      ],
+      "today": "2024-02-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2024-02-29",
+        "closes": "2024-02-29"
+      },
+      "lastResolved": {
+        "opens": "2024-01-31",
+        "closes": "2024-01-31",
+        "outcome": "done"
+      },
+      "lastDone": "2024-01-31",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2024-02-22",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2024-02-29",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-month-end-no-drift",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":1,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":1,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 7,
+      "resolutions": [
+        {
+          "date": "2026-01-31",
+          "outcome": "done"
+        },
+        {
+          "date": "2026-03-01",
+          "outcome": "skipped"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "overdue",
+      "pending": {
+        "opens": "2026-03-31",
+        "closes": "2026-03-31"
+      },
+      "lastResolved": {
+        "opens": "2026-02-28",
+        "closes": "2026-02-28",
+        "outcome": "skipped"
+      },
+      "lastDone": "2026-01-31",
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "completion-partial-done-month",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2027-01-01",
+        "closes": "2027-01-01"
+      },
+      "lastResolved": {
+        "opens": "2026-01-01",
+        "closes": "2026-01-01",
+        "outcome": "done"
+      },
+      "lastDone": "2026-01",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2026-12-18",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2027-01-01",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-partial-done-year",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2027-01-01",
+        "closes": "2027-01-01"
+      },
+      "lastResolved": {
+        "opens": "2026-01-01",
+        "closes": "2026-01-01",
+        "outcome": "done"
+      },
+      "lastDone": "2026",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2026-12-18",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2027-01-01",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-phase-day-before-lead",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-12-31",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15"
+      },
+      "lastResolved": {
+        "opens": "2026-01-15",
+        "closes": "2026-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2027-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2027-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-phase-due-soon",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        }
+      ],
+      "today": "2027-01-01",
+      "phase": "dueSoon",
+      "pending": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15"
+      },
+      "lastResolved": {
+        "opens": "2026-01-15",
+        "closes": "2026-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2027-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-phase-due",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        }
+      ],
+      "today": "2027-01-15",
+      "phase": "due",
+      "pending": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15"
+      },
+      "lastResolved": {
+        "opens": "2026-01-15",
+        "closes": "2026-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "completion-phase-overdue",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        }
+      ],
+      "today": "2027-01-16",
+      "phase": "overdue",
+      "pending": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15"
+      },
+      "lastResolved": {
+        "opens": "2026-01-15",
+        "closes": "2026-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "completion-negative-lead-is-zero",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": -5,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        }
+      ],
+      "today": "2027-01-14",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15"
+      },
+      "lastResolved": {
+        "opens": "2026-01-15",
+        "closes": "2026-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2027-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-anchor-day-is-done",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-01-15",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15"
+      },
+      "lastResolved": {
+        "opens": "2026-01-15",
+        "closes": "2026-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": true,
+      "transitions": [
+        {
+          "date": "2027-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2027-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-zero-lead",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 0,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15"
+      },
+      "lastResolved": {
+        "opens": "2026-01-15",
+        "closes": "2026-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2027-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "completion-whitespace-normalized",
+      "scheduleText": "{ \"type\" : \"interval\" , \"every\" : { \"count\" : 12 , \"unit\" : \"month\" } , \"anchor\" : \"completion\" , \"start\" : \"2026-01-15\" }",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\",\"start\":\"2026-01-15\"}",
+      "leadDays": 14,
+      "resolutions": [],
+      "today": "2026-11-01",
+      "phase": "overdue",
+      "pending": {
+        "opens": "2026-01-15",
+        "closes": "2026-01-15"
+      },
+      "lastResolved": null,
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "calendar-on-time",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2027-01-15",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2028-01-15",
+        "closes": "2028-01-15"
+      },
+      "lastResolved": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2027-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2028-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2028-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "calendar-late",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2027-03-02",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2028-01-15",
+        "closes": "2028-01-15"
+      },
+      "lastResolved": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2027-03-02",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2028-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2028-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "calendar-very-late",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2027-10-01",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2028-01-15",
+        "closes": "2028-01-15"
+      },
+      "lastResolved": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2027-10-01",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2028-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2028-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "calendar-day-before-early-window",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2027-12-09",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2028-01-15",
+        "closes": "2028-01-15"
+      },
+      "lastResolved": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2027-12-09",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2028-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2028-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "calendar-first-day-of-early-window",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2027-12-10",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2029-01-15",
+        "closes": "2029-01-15"
+      },
+      "lastResolved": {
+        "opens": "2028-01-15",
+        "closes": "2028-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2027-12-10",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2029-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2029-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "calendar-slightly-early",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2028-01-03",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2029-01-15",
+        "closes": "2029-01-15"
+      },
+      "lastResolved": {
+        "opens": "2028-01-15",
+        "closes": "2028-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2028-01-03",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2029-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2029-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "calendar-extra-mid-cycle",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2027-01-15",
+          "outcome": "done"
+        },
+        {
+          "date": "2027-07-01",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2028-01-15",
+        "closes": "2028-01-15"
+      },
+      "lastResolved": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2027-07-01",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2028-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2028-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "calendar-never-resolved",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "leadDays": 14,
+      "resolutions": [],
+      "today": "2029-06-01",
+      "phase": "overdue",
+      "pending": {
+        "opens": "2026-01-15",
+        "closes": "2026-01-15"
+      },
+      "lastResolved": null,
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "calendar-long-neglect",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2029-06-01",
+          "outcome": "done"
+        }
+      ],
+      "today": "2029-06-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2030-01-15",
+        "closes": "2030-01-15"
+      },
+      "lastResolved": {
+        "opens": "2029-01-15",
+        "closes": "2029-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2029-06-01",
+      "currentOccurrenceIsDone": true,
+      "transitions": [
+        {
+          "date": "2030-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2030-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "calendar-before-first",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2025-06",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "overdue",
+      "pending": {
+        "opens": "2026-01-15",
+        "closes": "2026-01-15"
+      },
+      "lastResolved": null,
+      "lastDone": "2025-06",
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "calendar-skipped",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2027-02-01",
+          "outcome": "skipped"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2028-01-15",
+        "closes": "2028-01-15"
+      },
+      "lastResolved": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15",
+        "outcome": "skipped"
+      },
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2028-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2028-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "calendar-skipped-then-done",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2027-02-01",
+          "outcome": "skipped"
+        },
+        {
+          "date": "2027-03-10",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2028-01-15",
+        "closes": "2028-01-15"
+      },
+      "lastResolved": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2027-03-10",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2028-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2028-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "calendar-year-only",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2027",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2028-01-15",
+        "closes": "2028-01-15"
+      },
+      "lastResolved": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2027",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2028-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2028-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "calendar-month-only",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2027-12",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2028-01-15",
+        "closes": "2028-01-15"
+      },
+      "lastResolved": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2027-12",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2028-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2028-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "calendar-unrecognised",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2027-02-01",
+          "outcome": "unrecognised"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2028-01-15",
+        "closes": "2028-01-15"
+      },
+      "lastResolved": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15",
+        "outcome": "unrecognised"
+      },
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2028-01-01",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2028-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "calendar-early-days-zero-day-before",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":0}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":0}",
+      "leadDays": 0,
+      "resolutions": [
+        {
+          "date": "2027-01-14",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15"
+      },
+      "lastResolved": {
+        "opens": "2026-01-15",
+        "closes": "2026-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2027-01-14",
+      "currentOccurrenceIsDone": true,
+      "transitions": [
+        {
+          "date": "2027-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "calendar-early-days-zero-on-day",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":0}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":0}",
+      "leadDays": 0,
+      "resolutions": [
+        {
+          "date": "2027-01-15",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2028-01-15",
+        "closes": "2028-01-15"
+      },
+      "lastResolved": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2027-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2028-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "calendar-lead-capped-on-early-window",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "leadDays": 100,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-12-10",
+      "phase": "dueSoon",
+      "pending": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15"
+      },
+      "lastResolved": {
+        "opens": "2026-01-15",
+        "closes": "2026-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2027-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "calendar-lead-capped-day-before",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "leadDays": 100,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-12-09",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2027-01-15",
+        "closes": "2027-01-15"
+      },
+      "lastResolved": {
+        "opens": "2026-01-15",
+        "closes": "2026-01-15",
+        "outcome": "done"
+      },
+      "lastDone": "2026-01-15",
+      "currentOccurrenceIsDone": true,
+      "transitions": [
+        {
+          "date": "2026-12-10",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2027-01-15",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "calendar-early-days-at-bound",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":335}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":335}",
+      "leadDays": 14,
+      "resolutions": [],
+      "today": "2026-11-01",
+      "phase": "overdue",
+      "pending": {
+        "opens": "2026-01-15",
+        "closes": "2026-01-15"
+      },
+      "lastResolved": null,
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "calendar-month-end-grid",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":1,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-31\",\"early_days\":0}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":1,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-31\",\"early_days\":0}",
+      "leadDays": 0,
+      "resolutions": [
+        {
+          "date": "2026-03-31",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "overdue",
+      "pending": {
+        "opens": "2026-04-30",
+        "closes": "2026-04-30"
+      },
+      "lastResolved": {
+        "opens": "2026-03-31",
+        "closes": "2026-03-31",
+        "outcome": "done"
+      },
+      "lastDone": "2026-03-31",
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "calendar-extra-key-dropped",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36,\"note\":\"ignored\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "leadDays": 14,
+      "resolutions": [],
+      "today": "2026-11-01",
+      "phase": "overdue",
+      "pending": {
+        "opens": "2026-01-15",
+        "closes": "2026-01-15"
+      },
+      "lastResolved": null,
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "seasonal-december-resolves-2026",
+      "scheduleText": "{\"type\":\"seasonal\",\"window\":{\"from\":\"10-01\",\"to\":\"11-15\"},\"start\":\"2026-09-01\",\"early_days\":36}",
+      "jsonText": "{\"type\":\"seasonal\",\"window\":{\"from\":\"10-01\",\"to\":\"11-15\"},\"start\":\"2026-09-01\",\"early_days\":36}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-12-05",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2027-10-01",
+        "closes": "2027-11-15"
+      },
+      "lastResolved": {
+        "opens": "2026-10-01",
+        "closes": "2026-11-15",
+        "outcome": "done"
+      },
+      "lastDone": "2026-12-05",
+      "currentOccurrenceIsDone": true,
+      "transitions": [
+        {
+          "date": "2027-09-17",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2027-10-01",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "seasonal-august-25-still-2026",
+      "scheduleText": "{\"type\":\"seasonal\",\"window\":{\"from\":\"10-01\",\"to\":\"11-15\"},\"start\":\"2026-09-01\",\"early_days\":36}",
+      "jsonText": "{\"type\":\"seasonal\",\"window\":{\"from\":\"10-01\",\"to\":\"11-15\"},\"start\":\"2026-09-01\",\"early_days\":36}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2027-08-25",
+          "outcome": "done"
+        }
+      ],
+      "today": "2027-08-25",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2027-10-01",
+        "closes": "2027-11-15"
+      },
+      "lastResolved": {
+        "opens": "2026-10-01",
+        "closes": "2026-11-15",
+        "outcome": "done"
+      },
+      "lastDone": "2027-08-25",
+      "currentOccurrenceIsDone": true,
+      "transitions": [
+        {
+          "date": "2027-09-17",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2027-10-01",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "seasonal-august-26-resolves-2027",
+      "scheduleText": "{\"type\":\"seasonal\",\"window\":{\"from\":\"10-01\",\"to\":\"11-15\"},\"start\":\"2026-09-01\",\"early_days\":36}",
+      "jsonText": "{\"type\":\"seasonal\",\"window\":{\"from\":\"10-01\",\"to\":\"11-15\"},\"start\":\"2026-09-01\",\"early_days\":36}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2027-08-26",
+          "outcome": "done"
+        }
+      ],
+      "today": "2027-08-26",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2028-10-01",
+        "closes": "2028-11-15"
+      },
+      "lastResolved": {
+        "opens": "2027-10-01",
+        "closes": "2027-11-15",
+        "outcome": "done"
+      },
+      "lastDone": "2027-08-26",
+      "currentOccurrenceIsDone": true,
+      "transitions": [
+        {
+          "date": "2028-09-17",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2028-10-01",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "seasonal-after-close-still-done",
+      "scheduleText": "{\"type\":\"seasonal\",\"window\":{\"from\":\"10-01\",\"to\":\"11-15\"},\"start\":\"2026-09-01\",\"early_days\":36}",
+      "jsonText": "{\"type\":\"seasonal\",\"window\":{\"from\":\"10-01\",\"to\":\"11-15\"},\"start\":\"2026-09-01\",\"early_days\":36}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-10-10",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-12-20",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2027-10-01",
+        "closes": "2027-11-15"
+      },
+      "lastResolved": {
+        "opens": "2026-10-01",
+        "closes": "2026-11-15",
+        "outcome": "done"
+      },
+      "lastDone": "2026-10-10",
+      "currentOccurrenceIsDone": true,
+      "transitions": [
+        {
+          "date": "2027-09-17",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2027-10-01",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "seasonal-skipped-not-done",
+      "scheduleText": "{\"type\":\"seasonal\",\"window\":{\"from\":\"10-01\",\"to\":\"11-15\"},\"start\":\"2026-09-01\",\"early_days\":36}",
+      "jsonText": "{\"type\":\"seasonal\",\"window\":{\"from\":\"10-01\",\"to\":\"11-15\"},\"start\":\"2026-09-01\",\"early_days\":36}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-11-01",
+          "outcome": "skipped"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2027-10-01",
+        "closes": "2027-11-15"
+      },
+      "lastResolved": {
+        "opens": "2026-10-01",
+        "closes": "2026-11-15",
+        "outcome": "skipped"
+      },
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2027-09-17",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2027-10-01",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "seasonal-in-season-unresolved",
+      "scheduleText": "{\"type\":\"seasonal\",\"window\":{\"from\":\"10-01\",\"to\":\"11-15\"},\"start\":\"2026-09-01\",\"early_days\":36}",
+      "jsonText": "{\"type\":\"seasonal\",\"window\":{\"from\":\"10-01\",\"to\":\"11-15\"},\"start\":\"2026-09-01\",\"early_days\":36}",
+      "leadDays": 14,
+      "resolutions": [],
+      "today": "2026-11-01",
+      "phase": "due",
+      "pending": {
+        "opens": "2026-10-01",
+        "closes": "2026-11-15"
+      },
+      "lastResolved": null,
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "seasonal-wrap-inside",
+      "scheduleText": "{\"type\":\"seasonal\",\"window\":{\"from\":\"11-01\",\"to\":\"02-15\"},\"start\":\"2026-09-01\",\"early_days\":10}",
+      "jsonText": "{\"type\":\"seasonal\",\"window\":{\"from\":\"11-01\",\"to\":\"02-15\"},\"start\":\"2026-09-01\",\"early_days\":10}",
+      "leadDays": 10,
+      "resolutions": [
+        {
+          "date": "2026-12-01",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-12-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2027-11-01",
+        "closes": "2028-02-15"
+      },
+      "lastResolved": {
+        "opens": "2026-11-01",
+        "closes": "2027-02-15",
+        "outcome": "done"
+      },
+      "lastDone": "2026-12-01",
+      "currentOccurrenceIsDone": true,
+      "transitions": [
+        {
+          "date": "2027-10-22",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2027-11-01",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "seasonal-wrap-before-acceptance",
+      "scheduleText": "{\"type\":\"seasonal\",\"window\":{\"from\":\"11-01\",\"to\":\"02-15\"},\"start\":\"2026-09-01\",\"early_days\":10}",
+      "jsonText": "{\"type\":\"seasonal\",\"window\":{\"from\":\"11-01\",\"to\":\"02-15\"},\"start\":\"2026-09-01\",\"early_days\":10}",
+      "leadDays": 10,
+      "resolutions": [
+        {
+          "date": "2026-08-01",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-09-01",
+      "phase": "upcoming",
+      "pending": {
+        "opens": "2026-11-01",
+        "closes": "2027-02-15"
+      },
+      "lastResolved": null,
+      "lastDone": "2026-08-01",
+      "currentOccurrenceIsDone": false,
+      "transitions": [
+        {
+          "date": "2026-10-22",
+          "kind": "dueSoon"
+        },
+        {
+          "date": "2026-11-01",
+          "kind": "due"
+        }
+      ]
+    },
+    {
+      "id": "seasonal-start-inside-window",
+      "scheduleText": "{\"type\":\"seasonal\",\"window\":{\"from\":\"11-01\",\"to\":\"02-15\"},\"start\":\"2026-12-01\",\"early_days\":10}",
+      "jsonText": "{\"type\":\"seasonal\",\"window\":{\"from\":\"11-01\",\"to\":\"02-15\"},\"start\":\"2026-12-01\",\"early_days\":10}",
+      "leadDays": 10,
+      "resolutions": [],
+      "today": "2026-12-01",
+      "phase": "due",
+      "pending": {
+        "opens": "2026-11-01",
+        "closes": "2027-02-15"
+      },
+      "lastResolved": null,
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "seasonal-early-days-319",
+      "scheduleText": "{\"type\":\"seasonal\",\"window\":{\"from\":\"10-01\",\"to\":\"11-15\"},\"start\":\"2026-09-01\",\"early_days\":319}",
+      "jsonText": "{\"type\":\"seasonal\",\"window\":{\"from\":\"10-01\",\"to\":\"11-15\"},\"start\":\"2026-09-01\",\"early_days\":319}",
+      "leadDays": 14,
+      "resolutions": [],
+      "today": "2026-11-01",
+      "phase": "due",
+      "pending": {
+        "opens": "2026-10-01",
+        "closes": "2026-11-15"
+      },
+      "lastResolved": null,
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "invalid-early-days-on-completion",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"completion\",\"start\":\"2026-01-15\",\"early_days\":36}",
+      "leadDays": 14,
+      "resolutions": [
+        {
+          "date": "2026-01-15",
+          "outcome": "done"
+        }
+      ],
+      "today": "2026-11-01",
+      "phase": "unsupported",
+      "pending": null,
+      "lastResolved": null,
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "invalid-early-days-missing",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\"}",
+      "leadDays": 14,
+      "resolutions": [],
+      "today": "2026-11-01",
+      "phase": "unsupported",
+      "pending": null,
+      "lastResolved": null,
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "invalid-early-days-negative",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":-1}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":-1}",
+      "leadDays": 14,
+      "resolutions": [],
+      "today": "2026-11-01",
+      "phase": "unsupported",
+      "pending": null,
+      "lastResolved": null,
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "invalid-early-days-at-gap",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":336}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"calendar\",\"start\":\"2026-01-15\",\"early_days\":336}",
+      "leadDays": 14,
+      "resolutions": [],
+      "today": "2026-11-01",
+      "phase": "unsupported",
+      "pending": null,
+      "lastResolved": null,
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "invalid-seasonal-early-days-at-gap",
+      "scheduleText": "{\"type\":\"seasonal\",\"window\":{\"from\":\"10-01\",\"to\":\"11-15\"},\"start\":\"2026-09-01\",\"early_days\":320}",
+      "jsonText": "{\"type\":\"seasonal\",\"window\":{\"from\":\"10-01\",\"to\":\"11-15\"},\"start\":\"2026-09-01\",\"early_days\":320}",
+      "leadDays": 14,
+      "resolutions": [],
+      "today": "2026-11-01",
+      "phase": "unsupported",
+      "pending": null,
+      "lastResolved": null,
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "invalid-count-zero",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":0,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":0,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [],
+      "today": "2026-11-01",
+      "phase": "unsupported",
+      "pending": null,
+      "lastResolved": null,
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "invalid-fractional-count",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":1.5,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":1.5,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [],
+      "today": "2026-11-01",
+      "phase": "unsupported",
+      "pending": null,
+      "lastResolved": null,
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "invalid-boolean-count",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":true,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":true,\"unit\":\"month\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [],
+      "today": "2026-11-01",
+      "phase": "unsupported",
+      "pending": null,
+      "lastResolved": null,
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "invalid-unit",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":1,\"unit\":\"fortnight\"},\"anchor\":\"completion\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":1,\"unit\":\"fortnight\"},\"anchor\":\"completion\"}",
+      "leadDays": 14,
+      "resolutions": [],
+      "today": "2026-11-01",
+      "phase": "unsupported",
+      "pending": null,
+      "lastResolved": null,
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "invalid-anchor",
+      "scheduleText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"usage\",\"start\":\"2026-01-15\"}",
+      "jsonText": "{\"type\":\"interval\",\"every\":{\"count\":12,\"unit\":\"month\"},\"anchor\":\"usage\",\"start\":\"2026-01-15\"}",
+      "leadDays": 14,
+      "resolutions": [],
+      "today": "2026-11-01",
+      "phase": "unsupported",
+      "pending": null,
+      "lastResolved": null,
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "invalid-unknown-type",
+      "scheduleText": "{\"type\":\"usage\",\"meter\":\"hours\"}",
+      "jsonText": "{\"type\":\"usage\",\"meter\":\"hours\"}",
+      "leadDays": 14,
+      "resolutions": [],
+      "today": "2026-11-01",
+      "phase": "unsupported",
+      "pending": null,
+      "lastResolved": null,
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "invalid-not-json",
+      "scheduleText": "not json",
+      "jsonText": "not json",
+      "leadDays": 14,
+      "resolutions": [],
+      "today": "2026-11-01",
+      "phase": "unsupported",
+      "pending": null,
+      "lastResolved": null,
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "invalid-array",
+      "scheduleText": "[1,2]",
+      "jsonText": "[1,2]",
+      "leadDays": 14,
+      "resolutions": [],
+      "today": "2026-11-01",
+      "phase": "unsupported",
+      "pending": null,
+      "lastResolved": null,
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    },
+    {
+      "id": "invalid-february-29-window",
+      "scheduleText": "{\"type\":\"seasonal\",\"window\":{\"from\":\"02-29\",\"to\":\"03-01\"},\"start\":\"2026-01-01\",\"early_days\":0}",
+      "jsonText": "{\"type\":\"seasonal\",\"window\":{\"from\":\"02-29\",\"to\":\"03-01\"},\"start\":\"2026-01-01\",\"early_days\":0}",
+      "leadDays": 14,
+      "resolutions": [],
+      "today": "2026-11-01",
+      "phase": "unsupported",
+      "pending": null,
+      "lastResolved": null,
+      "lastDone": null,
+      "currentOccurrenceIsDone": false,
+      "transitions": []
+    }
+  ]
+}

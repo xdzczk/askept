@@ -1,0 +1,100 @@
+{
+  "description": "Adding months clamps to the last day of the target month. Adding years is twelve months. A null result is outside 0001-01-01...9999-12-31.",
+  "shifts": [
+    {
+      "date": "2026-01-31",
+      "months": 1,
+      "result": "2026-02-28"
+    },
+    {
+      "date": "2026-01-31",
+      "months": 13,
+      "result": "2027-02-28"
+    },
+    {
+      "date": "2024-01-31",
+      "months": 1,
+      "result": "2024-02-29"
+    },
+    {
+      "date": "2024-01-31",
+      "months": 13,
+      "result": "2025-02-28"
+    },
+    {
+      "date": "2024-03-31",
+      "months": -1,
+      "result": "2024-02-29"
+    },
+    {
+      "date": "2026-03-31",
+      "months": -1,
+      "result": "2026-02-28"
+    },
+    {
+      "date": "2026-01-15",
+      "months": 1,
+      "result": "2026-02-15"
+    },
+    {
+      "date": "2026-01-31",
+      "months": 2,
+      "result": "2026-03-31"
+    },
+    {
+      "date": "2026-05-31",
+      "months": 1,
+      "result": "2026-06-30"
+    },
+    {
+      "date": "2026-12-31",
+      "months": 1,
+      "result": "2027-01-31"
+    },
+    {
+      "date": "2026-01-01",
+      "months": -1,
+      "result": "2025-12-01"
+    },
+    {
+      "date": "2026-01-31",
+      "months": 0,
+      "result": "2026-01-31"
+    },
+    {
+      "date": "0001-01-31",
+      "months": -1,
+      "result": null
+    },
+    {
+      "date": "9999-12-01",
+      "months": 1,
+      "result": null
+    },
+    {
+      "date": "2024-02-29",
+      "years": 1,
+      "result": "2025-02-28"
+    },
+    {
+      "date": "2024-02-29",
+      "years": 4,
+      "result": "2028-02-29"
+    },
+    {
+      "date": "2026-02-28",
+      "years": 1,
+      "result": "2027-02-28"
+    },
+    {
+      "date": "9999-01-01",
+      "years": 1,
+      "result": null
+    },
+    {
+      "date": "0001-01-01",
+      "years": -1,
+      "result": null
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: swift build --package-path Packages/AsKeptKit
+      - name: Test
+        run: swift test --package-path Packages/AsKeptKit
+      - name: Test with an independent zone and a non-Gregorian locale
+        run: |
+          if locale -a | grep -qi '^fa_IR.UTF-8$'; then
+            export LC_ALL=fa_IR.UTF-8
+          elif locale -a | grep -qi '^ar_SA.UTF-8$'; then
+            export LC_ALL=ar_SA.UTF-8
+          else
+            echo "no non-Gregorian locale installed" >&2
+            exit 1
+          fi
+          export TZ=Pacific/Kiritimati
+          swift test --package-path Packages/AsKeptKit
+      - name: Core purity
+        run: Scripts/check-core-purity.sh
+
+  linux:
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: swift build --package-path Packages/AsKeptKit
+      - name: Test
+        run: swift test --package-path Packages/AsKeptKit
+        env:
+          TZ: Pacific/Kiritimati
+      - name: Core purity
+        run: Scripts/check-core-purity.sh

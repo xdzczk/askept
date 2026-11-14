@@ -1,0 +1,102 @@
+{
+  "notice": "This record was written by a newer version of AsKept. Some maintenance information may not be understood by this version. Update AsKept to restore maintenance guidance.",
+  "comingUpWithinDays": 90,
+  "warrantyHorizonDays": 60,
+  "scenarios": [
+    {
+      "name": "mixed",
+      "today": "2026-11-01",
+      "held": false,
+      "rules": [
+        {"id": "00000000-0000-7000-8000-000000000001", "title": "Smoke detectors", "phase": "overdue", "opens": "2026-10-01", "closes": "2026-10-01"},
+        {"id": "00000000-0000-7000-8000-000000000003", "title": "Winterize outdoor water", "phase": "due", "opens": "2026-10-01", "closes": "2026-11-15"},
+        {"id": "00000000-0000-7000-8000-000000000002", "title": "HRV filters", "phase": "dueSoon", "opens": "2026-11-09", "closes": "2026-11-09"},
+        {"id": "00000000-0000-7000-8000-000000000004", "title": "AC service", "phase": "upcoming", "opens": "2026-12-01", "closes": "2026-12-01"},
+        {"id": "00000000-0000-7000-8000-000000000005", "title": "Boundary coming up", "phase": "upcoming", "opens": "2027-01-30", "closes": "2027-01-30"},
+        {"id": "00000000-0000-7000-8000-000000000006", "title": "Beyond coming up", "phase": "upcoming", "opens": "2027-01-31", "closes": "2027-01-31"},
+        {"id": "00000000-0000-7000-8000-000000000008", "title": "No date yet", "phase": "notScheduled"}
+      ],
+      "warranties": [
+        {"id": "00000000-0000-7000-8000-000000000011", "title": "Ends today", "endsOn": "2026-11-01"},
+        {"id": "00000000-0000-7000-8000-000000000012", "title": "Last day", "endsOn": "2026-12-31"},
+        {"id": "00000000-0000-7000-8000-000000000013", "title": "Day after", "endsOn": "2027-01-01"},
+        {"id": "00000000-0000-7000-8000-000000000010", "title": "Already ended", "endsOn": "2026-10-31"}
+      ],
+      "needsAttention": ["Smoke detectors", "Winterize outdoor water"],
+      "comingUp": ["HRV filters", "AC service", "Boundary coming up"],
+      "expiringWarranties": ["Ends today", "Last day"],
+      "hasUnsupportedRule": false,
+      "isAllClear": false
+    },
+    {
+      "name": "empty",
+      "today": "2026-11-01",
+      "held": false,
+      "rules": [],
+      "warranties": [],
+      "needsAttention": [],
+      "comingUp": [],
+      "expiringWarranties": [],
+      "hasUnsupportedRule": false,
+      "isAllClear": true
+    },
+    {
+      "name": "not-scheduled-only",
+      "today": "2026-11-01",
+      "held": false,
+      "rules": [
+        {"id": "00000000-0000-7000-8000-000000000008", "title": "No date yet", "phase": "notScheduled"}
+      ],
+      "warranties": [],
+      "needsAttention": [],
+      "comingUp": [],
+      "expiringWarranties": [],
+      "hasUnsupportedRule": false,
+      "isAllClear": true
+    },
+    {
+      "name": "far-upcoming-only",
+      "today": "2026-11-01",
+      "held": false,
+      "rules": [
+        {"id": "00000000-0000-7000-8000-000000000006", "title": "Beyond coming up", "phase": "upcoming", "opens": "2027-01-31", "closes": "2027-01-31"}
+      ],
+      "warranties": [],
+      "needsAttention": [],
+      "comingUp": [],
+      "expiringWarranties": [],
+      "hasUnsupportedRule": false,
+      "isAllClear": true
+    },
+    {
+      "name": "unsupported",
+      "today": "2026-11-01",
+      "held": false,
+      "rules": [
+        {"id": "00000000-0000-7000-8000-000000000009", "title": "Future rule", "phase": "unsupported"}
+      ],
+      "warranties": [],
+      "needsAttention": [],
+      "comingUp": [],
+      "expiringWarranties": [],
+      "hasUnsupportedRule": true,
+      "isAllClear": false
+    },
+    {
+      "name": "held",
+      "today": "2026-11-01",
+      "held": true,
+      "rules": [
+        {"id": "00000000-0000-7000-8000-000000000001", "title": "Smoke detectors", "phase": "overdue", "opens": "2026-10-01", "closes": "2026-10-01"}
+      ],
+      "warranties": [
+        {"id": "00000000-0000-7000-8000-000000000011", "title": "Ends today", "endsOn": "2026-11-01"}
+      ],
+      "needsAttention": [],
+      "comingUp": [],
+      "expiringWarranties": [],
+      "hasUnsupportedRule": false,
+      "isAllClear": false
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+import AsKeptCore
+import AsKeptStore
+
+/// Sentences the app shows. Later milestones add maintenance phrasing here.
+enum Phrasing {
+    static func message(for error: Error) -> String {
+        if let form = error as? FormError {
+            return form.message
+        }
+        guard let error = error as? StoreError else {
+            return "The record could not be saved."
+        }
+        switch error {
+        case .notFound:
+            return "That item is no longer in the record."
+        case .recordExists:
+            return "That record is already in the library."
+        case .newerSchema:
+            return "This record needs a newer version of AsKept."
+        case .missingSchema:
+            return "The database schema is missing from this build."
+        case .corruptRecord:
+            return "This record could not be read."
+        case .historyBlocksDeletion(let count):
+            return "This has \(count) history \(count == 1 ? "entry" : "entries"). Delete them with it, or keep the item."
+        case .childrenBlockDeletion(let count):
+            return "Move or delete \(count) \(count == 1 ? "child" : "children") first."
+        case .contactBlocksDeletion:
+            return "This contact is named on history and cannot be deleted."
+        case .ruleKindMustBeWork:
+            return "A maintenance rule has to describe work."
+        case .eventKindCannotResolve:
+            return "That event cannot be linked to a rule."
+        case .skipNotAvailable:
+            return "There is no occurrence to skip."
+        case .validation(let validation):
+            return validation.description
+        }
+    }
+}
+
+enum FormError: Error, Equatable {
+    case emptyName
+    case currency
+    case timeZone
+    case builtYear
+    case country
+
+    var message: String {
+        switch self {
+        case .emptyName:
+            "A name is required."
+        case .currency:
+            "The currency is a three-letter ISO code, such as EUR."
+        case .timeZone:
+            "The time zone must be an IANA name, such as Europe/Riga."
+        case .builtYear:
+            "The year built is a year from 0001 to 9999, or empty."
+        case .country:
+            "The country is a two-letter code, or empty."
+        }
+    }
+}
+
+enum AsciiText {
+    static func uppercased(_ text: String) -> String {
+        var scalars: [Unicode.Scalar] = []
+        for scalar in text.unicodeScalars {
+            if (97...122).contains(scalar.value), let upper = Unicode.Scalar(scalar.value - 32) {
+                scalars.append(upper)
+            } else {
+                scalars.append(scalar)
+            }
+        }
+        return String(String.UnicodeScalarView(scalars))
+    }
+}

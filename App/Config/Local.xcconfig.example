@@ -1,0 +1,4 @@
+// Copy this file to Local.xcconfig. That copy is git-ignored.
+// ASKEPT_BUNDLE_IDENTIFIER = com.example.askept
+// ASKEPT_DOCUMENT_TYPE = com.example.askept.record
+// DEVELOPMENT_TEAM = ABCDE12345

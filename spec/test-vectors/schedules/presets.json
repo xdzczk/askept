@@ -1,0 +1,16 @@
+{
+  "intervals": [
+    {"count": 12, "unit": "month", "earlyDays": 36},
+    {"count": 6, "unit": "month", "earlyDays": 18},
+    {"count": 3, "unit": "month", "earlyDays": 9},
+    {"count": 1, "unit": "month", "earlyDays": 3},
+    {"count": 1, "unit": "week", "earlyDays": 0},
+    {"count": 24, "unit": "month", "earlyDays": 72},
+    {"count": 1, "unit": "year", "earlyDays": 36},
+    {"count": 1, "unit": "day", "earlyDays": 0}
+  ],
+  "seasonal": [
+    {"from": "10-01", "to": "11-15", "gapDays": 320, "earlyDays": 36},
+    {"from": "01-01", "to": "12-31", "gapDays": 1, "earlyDays": 0}
+  ]
+}

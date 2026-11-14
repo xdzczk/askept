@@ -1,0 +1,17 @@
+{
+  "mappings": [
+    {"kind": "serviced", "outcome": "done"},
+    {"kind": "inspected", "outcome": "done"},
+    {"kind": "replaced", "outcome": "done"},
+    {"kind": "repaired", "outcome": "done"},
+    {"kind": "refinished", "outcome": "done"},
+    {"kind": "modified", "outcome": "done"},
+    {"kind": "other", "outcome": "done"},
+    {"kind": "skipped", "outcome": "skipped"},
+    {"kind": "installed", "outcome": null},
+    {"kind": "removed", "outcome": null},
+    {"kind": "warranty_claim", "outcome": null},
+    {"kind": "observation", "outcome": null},
+    {"kind": "calibrated", "outcome": "unrecognised"}
+  ]
+}

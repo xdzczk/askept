@@ -1,0 +1,27 @@
+{
+  "description": "Timeline order is the sort key (year, month or 0, day or 0). That order is the byte order of the ISO text. The list is not pre-sorted.",
+  "texts": [
+    "2023-05-17",
+    "2022-12-30",
+    "2023-05",
+    "2023",
+    "2023-01-09",
+    "2023-05-01",
+    "2023-09",
+    "2023-10",
+    "2024",
+    "2024-02-29"
+  ],
+  "expectedOrder": [
+    "2022-12-30",
+    "2023",
+    "2023-01-09",
+    "2023-05",
+    "2023-05-01",
+    "2023-05-17",
+    "2023-09",
+    "2023-10",
+    "2024",
+    "2024-02-29"
+  ]
+}

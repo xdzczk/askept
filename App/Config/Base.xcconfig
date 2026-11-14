@@ -1,0 +1,6 @@
+// Provisional identifiers. They are not a domain anyone has claimed for this
+// project; replace them in Local.xcconfig before shipping a file anyone keeps.
+ASKEPT_BUNDLE_IDENTIFIER = provisional.askept.app
+ASKEPT_DOCUMENT_TYPE = provisional.askept.record
+
+#include? "Local.xcconfig"

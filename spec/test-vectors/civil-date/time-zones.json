@@ -1,0 +1,126 @@
+{
+  "description": "Fixed-width UTC instants, and the civil date of each instant in a named time zone. 23:30 UTC on 31 October is the next day in Europe/Riga. The March and October cases sit on either side of Riga's daylight-saving transitions. A null civil date means the time zone identifier is not known.",
+  "cases": [
+    {
+      "instant": "1969-12-31T23:59:59.999Z",
+      "milliseconds": -1,
+      "timeZone": "UTC",
+      "civilDate": "1969-12-31"
+    },
+    {
+      "instant": "1970-01-01T00:00:00.000Z",
+      "milliseconds": 0,
+      "timeZone": "UTC",
+      "civilDate": "1970-01-01"
+    },
+    {
+      "instant": "1970-01-01T00:00:00.001Z",
+      "milliseconds": 1,
+      "timeZone": "UTC",
+      "civilDate": "1970-01-01"
+    },
+    {
+      "instant": "2026-11-14T13:51:09.123Z",
+      "milliseconds": 1794664269123,
+      "timeZone": "UTC",
+      "civilDate": "2026-11-14"
+    },
+    {
+      "instant": "2026-10-31T23:30:00.000Z",
+      "milliseconds": 1793489400000,
+      "timeZone": "Europe/Riga",
+      "civilDate": "2026-11-01"
+    },
+    {
+      "instant": "2026-10-31T21:59:59.999Z",
+      "milliseconds": 1793483999999,
+      "timeZone": "Europe/Riga",
+      "civilDate": "2026-10-31"
+    },
+    {
+      "instant": "2026-10-31T22:00:00.000Z",
+      "milliseconds": 1793484000000,
+      "timeZone": "Europe/Riga",
+      "civilDate": "2026-11-01"
+    },
+    {
+      "instant": "2025-10-31T23:30:00.000Z",
+      "milliseconds": 1761953400000,
+      "timeZone": "Europe/Riga",
+      "civilDate": "2025-11-01"
+    },
+    {
+      "instant": "2026-03-29T00:30:00.000Z",
+      "milliseconds": 1774744200000,
+      "timeZone": "Europe/Riga",
+      "civilDate": "2026-03-29"
+    },
+    {
+      "instant": "2026-03-29T00:59:59.000Z",
+      "milliseconds": 1774745999000,
+      "timeZone": "Europe/Riga",
+      "civilDate": "2026-03-29"
+    },
+    {
+      "instant": "2026-03-29T01:00:00.000Z",
+      "milliseconds": 1774746000000,
+      "timeZone": "Europe/Riga",
+      "civilDate": "2026-03-29"
+    },
+    {
+      "instant": "2026-03-29T21:30:00.000Z",
+      "milliseconds": 1774819800000,
+      "timeZone": "Europe/Riga",
+      "civilDate": "2026-03-30"
+    },
+    {
+      "instant": "2026-10-25T00:59:59.000Z",
+      "milliseconds": 1792889999000,
+      "timeZone": "Europe/Riga",
+      "civilDate": "2026-10-25"
+    },
+    {
+      "instant": "2026-10-25T01:00:00.000Z",
+      "milliseconds": 1792890000000,
+      "timeZone": "Europe/Riga",
+      "civilDate": "2026-10-25"
+    },
+    {
+      "instant": "2026-10-25T21:30:00.000Z",
+      "milliseconds": 1792963800000,
+      "timeZone": "Europe/Riga",
+      "civilDate": "2026-10-25"
+    },
+    {
+      "instant": "2026-01-01T09:59:59.000Z",
+      "milliseconds": 1767261599000,
+      "timeZone": "Pacific/Kiritimati",
+      "civilDate": "2026-01-01"
+    },
+    {
+      "instant": "2026-01-01T10:00:00.000Z",
+      "milliseconds": 1767261600000,
+      "timeZone": "Pacific/Kiritimati",
+      "civilDate": "2026-01-02"
+    },
+    {
+      "instant": "2026-11-14T13:51:09.123Z",
+      "milliseconds": 1794664269123,
+      "timeZone": "Not/AZone",
+      "civilDate": null
+    }
+  ],
+  "rejectedInstants": [
+    "2026-10-31T23:30:00Z",
+    "2026-10-31T23:30:00.12Z",
+    "2026-10-31T23:30:00.1234Z",
+    "2026-10-31 23:30:00.000Z",
+    "2026-10-31T23:30:00.000+00:00",
+    "2026-10-31T24:00:00.000Z",
+    "2026-10-31T23:60:00.000Z",
+    "2026-10-31T23:59:60.000Z",
+    "2026-13-01T00:00:00.000Z",
+    "2026-10-31T23:30:00.000z",
+    "2026-10-31t23:30:00.000Z"
+  ]
+}

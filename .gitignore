@@ -1,0 +1,12 @@
+.DS_Store
+.build/
+.swiftpm/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+App/Config/Local.xcconfig
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM
+*.dSYM.zip
