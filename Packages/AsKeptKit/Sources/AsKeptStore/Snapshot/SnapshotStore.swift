@@ -291,6 +291,7 @@ enum SnapshotWriter {
                 )
             }
         }
+        try SearchIndex.rebuild(database, from: snapshot)
     }
 }
 

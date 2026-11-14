@@ -72,6 +72,9 @@ struct PropertyBrowser: View {
                     }
                 }
             }
+            Section("Maintenance") {
+                NavigationLink("Rules") { RuleList(property: property) }
+            }
             Section("Contacts") {
                 ContactList(property: property)
             }
@@ -210,6 +213,7 @@ struct ContainerDetail: View {
                     }
                 }
             }
+            HistorySection(property: property, subject: historySubject)
             Section("Components") {
                 ForEach(members) { component in
                     NavigationLink {
@@ -257,6 +261,13 @@ struct ContainerDetail: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(message ?? "")
+        }
+    }
+
+    private var historySubject: SubjectRef {
+        switch container {
+        case .space(let id): .space(id)
+        case .system(let id): .system(id)
         }
     }
 

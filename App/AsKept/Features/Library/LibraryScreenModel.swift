@@ -1,6 +1,8 @@
+import AsKeptArchive
 import AsKeptCore
 import AsKeptFixtures
 import AsKeptStore
+import Foundation
 import Observation
 
 @MainActor
@@ -57,6 +59,10 @@ final class LibraryScreenModel {
                 }
                 let store = try library.create(snapshot.property)
                 try store.importSnapshot(snapshot)
+                let now = Instant(isoText: "2026-11-01T10:00:00.000Z")!
+                for bytes in DemoProperty.blobs.values {
+                    _ = try BlobStore.ingest(recordDirectory: store.directory, bytes: bytes, now: now)
+                }
             }.value
             await reload()
             selectedID = snapshot.property.id
@@ -87,6 +93,76 @@ final class LibraryScreenModel {
         }
         let library = environment.library
         return try await Task.detached { try library.open(selectedID) }.value
+    }
+
+    /// A copy. The file is not encrypted. Keeping both clones every identifier; a file this version does not fully understand cannot be cloned.
+    func restore(data: Data, keepBoth: Bool) async throws -> EntityID {
+        let read = try AsKeptArchive.read(data)
+        let exists = records.contains { $0.id == read.recordID }
+        if exists && keepBoth {
+            guard read.fullyUnderstood else { throw StoreError.held }
+            let identifiers = environment.identifiers.take(IdentifierRemap.count(in: read.snapshot))
+            let clone = try IdentifierRemap.clone(read.snapshot, newIdentifiers: identifiers)
+            return try await importRecord(clone, blobs: read.blobs, heldRecord: nil, heldManifest: nil)
+        }
+        if exists {
+            try await delete(read.recordID)
+        }
+        let heldRecord = read.fullyUnderstood ? nil : read.recordJSON
+        let heldManifest = read.fullyUnderstood ? nil : read.manifestJSON
+        return try await importRecord(read.snapshot, blobs: read.blobs, heldRecord: heldRecord, heldManifest: heldManifest)
+    }
+
+    func exportSelected() async throws -> Data {
+        guard let selectedID else { throw StoreError.notFound }
+        let library = environment.library
+        let now = environment.clock.now()
+        return try await Task.detached {
+            let store = try library.open(selectedID)
+            if store.isHeld {
+                let record = try Data(contentsOf: store.directory.appendingPathComponent("held/record.json"))
+                let manifest = try Data(contentsOf: store.directory.appendingPathComponent("held/manifest.json"))
+                let snapshot = try store.snapshot()
+                var blobs: [String: Data] = [:]
+                for hash in Set(snapshot.attachments.map(\.sha256)) {
+                    blobs[hash] = try BlobStore.read(recordDirectory: store.directory, sha256: hash)
+                }
+                return AsKeptArchive.reexport(manifest: manifest, record: record, blobs: blobs)
+            }
+            let snapshot = try store.snapshot()
+            var blobs: [String: Data] = [:]
+            for hash in Set(snapshot.attachments.map(\.sha256)) {
+                blobs[hash] = try BlobStore.read(recordDirectory: store.directory, sha256: hash)
+            }
+            return try AsKeptArchive.export(snapshot: snapshot, blobs: blobs, exportedAt: now)
+        }.value
+    }
+
+    private func importRecord(
+        _ snapshot: RecordSnapshot,
+        blobs: [String: Data],
+        heldRecord: Data?,
+        heldManifest: Data?
+    ) async throws -> EntityID {
+        let library = environment.library
+        let now = environment.clock.now()
+        let id = snapshot.property.id
+        _ = try await Task.detached {
+            let store = try library.create(snapshot.property)
+            try store.importSnapshot(snapshot)
+            for (hash, bytes) in blobs {
+                _ = try BlobStore.ingest(recordDirectory: store.directory, bytes: bytes, now: now)
+            }
+            if let heldRecord, let heldManifest {
+                let held = store.directory.appendingPathComponent("held", isDirectory: true)
+                try FileManager.default.createDirectory(at: held, withIntermediateDirectories: true)
+                try heldRecord.write(to: held.appendingPathComponent("record.json"))
+                try heldManifest.write(to: held.appendingPathComponent("manifest.json"))
+            }
+        }.value
+        await reload()
+        selectedID = id
+        return id
     }
 
     var selectedNeedsNewerApp: Bool {

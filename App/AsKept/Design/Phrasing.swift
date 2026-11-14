@@ -1,3 +1,4 @@
+import AsKeptArchive
 import AsKeptCore
 import AsKeptStore
 
@@ -6,6 +7,18 @@ enum Phrasing {
     static func message(for error: Error) -> String {
         if let form = error as? FormError {
             return form.message
+        }
+        if let archive = error as? ArchiveError {
+            switch archive {
+            case .newerMajor(let version):
+                return "This file is format \(version). This version of AsKept will not open it."
+            case .wrongRecordHash, .alteredBlob, .missingBlob, .truncated:
+                return "This file is damaged and was not imported."
+            case .unreferencedBlob, .unexpectedEntry, .pathTraversal:
+                return "This file is not an AsKept record."
+            case .duplicateIdentifier, .danglingReference:
+                return "This file's record does not hold together, so it was not imported."
+            }
         }
         guard let error = error as? StoreError else {
             return "The record could not be saved."
@@ -33,6 +46,10 @@ enum Phrasing {
             return "That event cannot be linked to a rule."
         case .skipNotAvailable:
             return "There is no occurrence to skip."
+        case .duplicateInstall:
+            return "A component already has an installation event."
+        case .held:
+            return "This record was written by a newer version of AsKept. It can be viewed and exported here, but not changed until this app is updated."
         case .validation(let validation):
             return validation.description
         }
@@ -45,6 +62,9 @@ enum FormError: Error, Equatable {
     case timeZone
     case builtYear
     case country
+    case date
+    case cost
+    case lead
 
     var message: String {
         switch self {
@@ -58,6 +78,12 @@ enum FormError: Error, Equatable {
             "The year built is a year from 0001 to 9999, or empty."
         case .country:
             "The country is a two-letter code, or empty."
+        case .date:
+            "Enter the date at the precision you know: a year, a month, or a day."
+        case .cost:
+            "The cost is a whole number of minor units, such as cents."
+        case .lead:
+            "The lead has to be zero or more, and no longer than the early window."
         }
     }
 }

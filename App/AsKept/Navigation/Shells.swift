@@ -1,6 +1,7 @@
 import AsKeptCore
 import AsKeptStore
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum SidebarDestination: Hashable {
     case now
@@ -32,26 +33,17 @@ struct PhoneShell: View {
             .tabItem { Label("Property", systemImage: "house") }
 
             NavigationStack {
-                PlaceholderPage(
-                    title: "Timeline",
-                    text: "History is not on this screen yet. The record already keeps events; this is only the place they will be read."
-                )
+                TimelineView(property: property)
             }
             .tabItem { Label("Timeline", systemImage: "clock") }
 
             NavigationStack {
-                PlaceholderPage(
-                    title: "Documents",
-                    text: "Documents are not on this screen yet. Files stay in the record's own folder when that screen arrives."
-                )
+                DocumentsView(property: property)
             }
             .tabItem { Label("Documents", systemImage: "doc") }
 
             NavigationStack {
-                PlaceholderPage(
-                    title: "Search",
-                    text: "Search is not on this screen yet."
-                )
+                SearchView(property: property)
             }
             .tabItem { Label("Search", systemImage: "magnifyingglass") }
         }
@@ -143,9 +135,9 @@ struct SplitShell: View {
         } else if (destination ?? .now) == .now {
             NowView(property: property, needsNewerApp: false)
         } else if destination == .timeline {
-            PlaceholderPage(title: "Timeline", text: "History is not on this screen yet.")
+            TimelineView(property: property)
         } else if destination == .documents {
-            PlaceholderPage(title: "Documents", text: "Documents are not on this screen yet.")
+            DocumentsView(property: property)
         } else if destination == .contacts {
             Text("Select a contact")
                 .foregroundStyle(.secondary)
@@ -188,6 +180,80 @@ struct NewerRecordPage: View {
     }
 }
 
+struct DocumentsView: View {
+    let property: PropertyScreenModel?
+    @State private var importing = false
+    @State private var message: String?
+
+    var body: some View {
+        Group {
+            if let property {
+                List {
+                    ForEach(property.snapshot?.attachments ?? []) { attachment in
+                        VStack(alignment: .leading) {
+                            Text(attachment.title ?? attachment.filename)
+                            Text(attachment.filename)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    Button("Attach a file") { importing = true }
+                }
+                .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { result in
+                    guard case .success(let url) = result else { return }
+                    Task {
+                        let accessed = url.startAccessingSecurityScopedResource()
+                        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                        do {
+                            let data = try Data(contentsOf: url)
+                            try await property.attach(bytes: data, filename: url.lastPathComponent, title: url.deletingPathExtension().lastPathComponent)
+                        } catch {
+                            message = Phrasing.message(for: error)
+                        }
+                    }
+                }
+            } else {
+                ProgressView("Opening the record")
+            }
+        }
+        .navigationTitle("Documents")
+        .alert("Could not save", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(message ?? "")
+        }
+    }
+}
+
+struct SearchView: View {
+    let property: PropertyScreenModel?
+    @State private var query = ""
+    @State private var hits: [SearchHit] = []
+
+    var body: some View {
+        List {
+            TextField("Search", text: $query)
+                .accessibilityIdentifier("searchField")
+                .onSubmit { Task { await run() } }
+            Button("Search") { Task { await run() } }
+            ForEach(hits, id: \.id) { hit in
+                VStack(alignment: .leading) {
+                    Text(hit.title)
+                    Text(hit.kind)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .navigationTitle("Search")
+    }
+
+    private func run() async {
+        hits = await property?.search(query) ?? []
+    }
+}
+
+extension Attachment: Identifiable {}
 extension Space: Identifiable {}
 extension System: Identifiable {}
 extension Component: Identifiable {}

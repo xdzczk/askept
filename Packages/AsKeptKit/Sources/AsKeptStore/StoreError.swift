@@ -13,6 +13,8 @@ public enum StoreError: Error, Equatable, Sendable {
     case ruleKindMustBeWork
     case eventKindCannotResolve
     case skipNotAvailable
+    case duplicateInstall
+    case held
     case validation(RecordValidationError)
 }
 

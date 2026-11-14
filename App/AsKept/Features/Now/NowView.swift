@@ -7,6 +7,9 @@ struct NowView: View {
     let needsNewerApp: Bool
     @State private var summary: NowSummary?
     @State private var today: CivilDate?
+    @AppStorage("remindersEnabled") private var remindersEnabled = true
+    @AppStorage("reminderHour") private var reminderHour = 9
+    @AppStorage("reminderMinute") private var reminderMinute = 0
 
     var body: some View {
         Group {
@@ -29,7 +32,10 @@ struct NowView: View {
             }
         }
         .navigationTitle("Now")
-        .task(id: refreshToken) { await reload() }
+        .task(id: refreshToken) {
+            await reload()
+            await scheduleReminders()
+        }
     }
 
     private var refreshToken: String {
@@ -45,20 +51,35 @@ struct NowView: View {
                 Text("Today at the property is \(today.isoText).")
                     .foregroundStyle(.secondary)
             }
-            if summary.isAllClear {
+            if summary.isHeld {
+                Text(NowSummary.heldNotice)
+            } else if summary.isAllClear {
                 Text("All clear")
             }
             if !summary.needsAttention.isEmpty {
-                Section("Needs attention") {
+                Section(MaintenancePhrasing.phase(.overdue, count: summary.needsAttention.count)) {
                     ForEach(summary.needsAttention, id: \.ruleID) { item in
-                        Text(item.title)
+                        VStack(alignment: .leading) {
+                            Text(item.title)
+                            Text(item.phase.rawValue)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            if let property {
+                                MaintenanceActions(property: property, ruleID: item.ruleID)
+                            }
+                        }
                     }
                 }
             }
             if !summary.comingUp.isEmpty {
-                Section("Coming up") {
+                Section(MaintenancePhrasing.phase(.upcoming, count: summary.comingUp.count)) {
                     ForEach(summary.comingUp, id: \.ruleID) { item in
-                        Text(item.title)
+                        VStack(alignment: .leading) {
+                            Text(item.title)
+                            if let property {
+                                MaintenanceActions(property: property, ruleID: item.ruleID)
+                            }
+                        }
                     }
                 }
             }
@@ -83,5 +104,28 @@ struct NowView: View {
         }
         today = property.today()
         summary = await property.summaryForToday()
+    }
+
+    private func scheduleReminders() async {
+        guard needsNewerApp == false,
+              let property,
+              let snapshot = property.snapshot,
+              let today = property.today() else { return }
+        let sources = snapshot.maintenanceRules.filter(\.isActive).map { rule in
+            NotificationPlan.Source(
+                recordID: snapshot.property.id,
+                ruleID: rule.id,
+                title: rule.title,
+                status: MaintenancePreview.status(rule: rule, snapshot: snapshot, today: today)
+            )
+        }
+        await SystemReminders.apply(
+            recordID: snapshot.property.id,
+            planned: NotificationPlan.plan(sources: sources),
+            enabled: remindersEnabled,
+            hour: reminderHour,
+            minute: reminderMinute,
+            zone: snapshot.property.timeZone
+        )
     }
 }

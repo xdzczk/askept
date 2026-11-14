@@ -1,5 +1,6 @@
 import AsKeptCore
 import AsKeptStore
+import Foundation
 import Observation
 
 @MainActor
@@ -150,7 +151,9 @@ final class PropertyScreenModel {
 
     func retire(_ id: EntityID) async throws {
         let now = clock.now()
-        try await write { try $0.retireComponent(id, now: now) }
+        let eventID = identifiers.next()
+        guard let today = today() else { throw FormError.timeZone }
+        try await write { try $0.retireComponent(id, on: .day(today), eventID: eventID, now: now) }
     }
 
     func replace(_ id: EntityID, with draft: ComponentDraft) async throws -> EntityID {
@@ -226,6 +229,111 @@ final class PropertyScreenModel {
         snapshot?.events.filter { $0.contactID == id }.count ?? 0
     }
 
+    func timeline(kinds: Set<String> = [], subject: SubjectRef? = nil) -> [Timeline.Year] {
+        guard let events = snapshot?.events else { return [] }
+        let filtered = events.filter { event in
+            (kinds.isEmpty || kinds.contains(event.kind.rawValue)) && (subject == nil || event.subject == subject)
+        }
+        return Timeline.group(filtered)
+    }
+
+    func logEvent(_ draft: EventDraft) async throws {
+        let now = clock.now()
+        let event = try makeEvent(id: identifiers.next(), draft: draft, createdAt: now, updatedAt: now)
+        try await write { try $0.logEvent(event) }
+    }
+
+    func updateEvent(_ id: EntityID, draft: EventDraft) async throws {
+        guard let existing = snapshot?.events.first(where: { $0.id == id }) else { throw StoreError.notFound }
+        let event = try makeEvent(id: id, draft: draft, createdAt: existing.createdAt, updatedAt: clock.now())
+        try await write { try $0.updateEvent(event) }
+    }
+
+    func deleteEvent(_ id: EntityID) async throws {
+        try await write { try $0.deleteEvent(id) }
+    }
+
+    func addRule(_ draft: RuleDraft) async throws {
+        let now = clock.now()
+        let ruleID = identifiers.next()
+        let schedule = try draft.schedule()
+        guard let kind = Vocabulary(draft.kind), Outcome.isWorkKind(kind.rawValue) else { throw FormError.emptyName }
+        let rule = MaintenanceRule(
+            id: ruleID,
+            subject: draft.subject,
+            title: try requiredName(draft.title),
+            schedule: schedule.jsonText,
+            createdAt: now,
+            updatedAt: now,
+            eventKind: kind,
+            leadDays: try draft.lead(),
+            instructions: PropertyDraft.blank(draft.instructions)
+        )
+        let lastDone = try draft.recordedLastDone()
+        let eventID = identifiers.next()
+        try await write { store in
+            try store.addRule(rule)
+            if let lastDone {
+                try store.logEvent(
+                    Event(
+                        id: eventID,
+                        kind: kind,
+                        title: rule.title,
+                        occurredOn: lastDone,
+                        subject: rule.subject,
+                        createdAt: now,
+                        updatedAt: now,
+                        ruleID: rule.id
+                    )
+                )
+            }
+        }
+    }
+
+    func logMaintenance(ruleID: EntityID, on date: PartialDate, title: String?) async throws {
+        let now = clock.now()
+        let id = identifiers.next()
+        let draft = MaintenanceDraft(occurredOn: date, title: title)
+        try await write { try $0.logMaintenance(ruleID: ruleID, draft: draft, id: id, now: now) }
+    }
+
+    func skip(ruleID: EntityID, today: CivilDate) async throws {
+        guard let snapshot, let rule = snapshot.maintenanceRules.first(where: { $0.id == ruleID }) else {
+            throw StoreError.notFound
+        }
+        guard let pending = MaintenancePreview.status(rule: rule, snapshot: snapshot, today: today).pending else {
+            throw StoreError.skipNotAvailable
+        }
+        let now = clock.now()
+        let id = identifiers.next()
+        try await write { try $0.skipOccurrence(ruleID: ruleID, on: pending.opens, note: nil, id: id, now: now) }
+    }
+
+    func ruleStatus(_ rule: MaintenanceRule) -> RuleStatus? {
+        guard let snapshot, let today = today() else { return nil }
+        return MaintenancePreview.status(rule: rule, snapshot: snapshot, today: today)
+    }
+
+    func search(_ text: String) async -> [SearchHit] {
+        let store = store
+        return (try? await Task.detached { try store.search(text) }.value) ?? []
+    }
+
+    func attach(bytes: Data, filename: String, title: String) async throws {
+        let now = clock.now()
+        let row = Attachment(
+            id: identifiers.next(),
+            sha256: "pending",
+            byteSize: 0,
+            mediaType: "application/octet-stream",
+            filename: filename,
+            createdAt: now,
+            updatedAt: now,
+            title: title
+        )
+        try await write { _ = try $0.attachFile(bytes: bytes, attachment: row, now: now) }
+    }
+
     func today() -> CivilDate? {
         guard let zone = snapshot?.property.timeZone else { return nil }
         return clock.now().civilDate(inTimeZone: zone)
@@ -297,6 +405,25 @@ final class PropertyScreenModel {
             spaceIDs: draft.spaceIDs,
             systemIDs: draft.systemIDs,
             specs: specs
+        )
+    }
+
+    private func makeEvent(id: EntityID, draft: EventDraft, createdAt: Instant, updatedAt: Instant) throws -> Event {
+        guard let kind = Vocabulary(draft.kind.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            throw FormError.emptyName
+        }
+        return Event(
+            id: id,
+            kind: kind,
+            title: try requiredName(draft.title),
+            occurredOn: try EventEntry.partialDate(draft),
+            subject: draft.subject,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            ruleID: draft.ruleID,
+            contactID: draft.contactID,
+            cost: try EventEntry.cost(draft),
+            notes: PropertyDraft.blank(draft.notes)
         )
     }
 

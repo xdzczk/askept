@@ -53,6 +53,25 @@ struct ComponentDetail: View {
                 }
                 if let notes = component.notes { Text(notes) }
             }
+            if let propertySnapshot = property.snapshot {
+                let rules = propertySnapshot.maintenanceRules.filter { $0.subject == .component(component.id) }
+                if !rules.isEmpty {
+                    Section("Maintenance") {
+                        ForEach(rules) { rule in
+                            if let status = property.ruleStatus(rule) {
+                                if let last = status.lastDone {
+                                    Text(MaintenancePhrasing.lastDone(last))
+                                } else {
+                                    Text("No work recorded.")
+                                }
+                                if let pending = status.pending, status.phase != .notScheduled, status.phase != .unsupported {
+                                    Text(MaintenancePhrasing.nextDue(pending.opens))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             Section("Spaces") {
                 let names = property.spaces.filter { component.spaceIDs.contains($0.id) }.map(\.name)
                 Text(names.isEmpty ? "None" : names.joined(separator: ", "))
@@ -61,6 +80,7 @@ struct ComponentDetail: View {
                 let names = property.systems.filter { component.systemIDs.contains($0.id) }.map(\.name)
                 Text(names.isEmpty ? "None" : names.joined(separator: ", "))
             }
+            HistorySection(property: property, subject: .component(component.id))
             Section("Specs") {
                 if component.specs.isEmpty {
                     Text("None")

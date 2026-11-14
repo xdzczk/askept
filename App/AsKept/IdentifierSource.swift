@@ -12,4 +12,8 @@ final class IdentifierSource {
     func next() -> EntityID {
         generator.next()
     }
+
+    func take(_ count: Int) -> [EntityID] {
+        (0..<count).map { _ in next() }
+    }
 }

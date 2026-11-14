@@ -9,9 +9,11 @@
 		A5CE00000000000000000091 /* AsKeptCore in Frameworks */ = {isa = PBXBuildFile; productRef = A5CE00000000000000000041 /* AsKeptCore */; };
 		A5CE00000000000000000092 /* AsKeptStore in Frameworks */ = {isa = PBXBuildFile; productRef = A5CE00000000000000000042 /* AsKeptStore */; };
 		A5CE00000000000000000093 /* AsKeptFixtures in Frameworks */ = {isa = PBXBuildFile; productRef = A5CE00000000000000000043 /* AsKeptFixtures */; };
+		A5CE00000000000000000097 /* AsKeptArchive in Frameworks */ = {isa = PBXBuildFile; productRef = A5CE00000000000000000047 /* AsKeptArchive */; };
 		A5CE00000000000000000094 /* AsKeptCore in Frameworks */ = {isa = PBXBuildFile; productRef = A5CE00000000000000000044 /* AsKeptCore */; };
 		A5CE00000000000000000095 /* AsKeptStore in Frameworks */ = {isa = PBXBuildFile; productRef = A5CE00000000000000000045 /* AsKeptStore */; };
 		A5CE00000000000000000096 /* AsKeptFixtures in Frameworks */ = {isa = PBXBuildFile; productRef = A5CE00000000000000000046 /* AsKeptFixtures */; };
+		A5CE00000000000000000098 /* AsKeptArchive in Frameworks */ = {isa = PBXBuildFile; productRef = A5CE00000000000000000048 /* AsKeptArchive */; };
 		A5CE00000000000000000201 /* AsKeptApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000101 /* AsKeptApp.swift */; };
 		A5CE00000000000000000202 /* AppEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000102 /* AppEnvironment.swift */; };
 		A5CE00000000000000000203 /* SystemClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000103 /* SystemClock.swift */; };
@@ -24,6 +26,10 @@
 		A5CE00000000000000000210 /* PropertyScreenModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000110 /* PropertyScreenModel.swift */; };
 		A5CE00000000000000000211 /* PropertyBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000111 /* PropertyBrowser.swift */; };
 		A5CE00000000000000000212 /* NowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000112 /* NowView.swift */; };
+		A5CE00000000000000000219 /* EventDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000128 /* EventDraft.swift */; };
+		A5CE00000000000000000220 /* TimelineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000129 /* TimelineView.swift */; };
+		A5CE00000000000000000221 /* Maintenance.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000131 /* Maintenance.swift */; };
+		A5CE00000000000000000222 /* MaintenanceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000132 /* MaintenanceViews.swift */; };
 		A5CE00000000000000000213 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000113 /* SettingsView.swift */; };
 		A5CE00000000000000000214 /* ComponentViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000114 /* ComponentViews.swift */; };
 		A5CE00000000000000000215 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000115 /* RootView.swift */; };
@@ -67,6 +73,10 @@
 		A5CE00000000000000000110 /* PropertyScreenModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PropertyScreenModel.swift; sourceTree = "<group>"; };
 		A5CE00000000000000000111 /* PropertyBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PropertyBrowser.swift; sourceTree = "<group>"; };
 		A5CE00000000000000000112 /* NowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowView.swift; sourceTree = "<group>"; };
+		A5CE00000000000000000128 /* EventDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventDraft.swift; sourceTree = "<group>"; };
+		A5CE00000000000000000129 /* TimelineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineView.swift; sourceTree = "<group>"; };
+		A5CE00000000000000000131 /* Maintenance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Maintenance.swift; sourceTree = "<group>"; };
+		A5CE00000000000000000132 /* MaintenanceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaintenanceViews.swift; sourceTree = "<group>"; };
 		A5CE00000000000000000113 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		A5CE00000000000000000114 /* ComponentViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComponentViews.swift; sourceTree = "<group>"; };
 		A5CE00000000000000000115 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
@@ -83,6 +93,7 @@
 				A5CE00000000000000000091 /* AsKeptCore in Frameworks */,
 				A5CE00000000000000000092 /* AsKeptStore in Frameworks */,
 				A5CE00000000000000000093 /* AsKeptFixtures in Frameworks */,
+				A5CE00000000000000000097 /* AsKeptArchive in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -93,6 +104,7 @@
 				A5CE00000000000000000094 /* AsKeptCore in Frameworks */,
 				A5CE00000000000000000095 /* AsKeptStore in Frameworks */,
 				A5CE00000000000000000096 /* AsKeptFixtures in Frameworks */,
+				A5CE00000000000000000098 /* AsKeptArchive in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -162,9 +174,11 @@
 			isa = PBXGroup;
 			children = (
 				A5CE00000000000000000126 /* Components */,
+				A5CE00000000000000000133 /* Maintenance */,
 				A5CE00000000000000000122 /* Library */,
 				A5CE00000000000000000124 /* Now */,
 				A5CE00000000000000000123 /* Property */,
+				A5CE00000000000000000130 /* Timeline */,
 				A5CE00000000000000000125 /* Settings */,
 			);
 			path = Features;
@@ -190,6 +204,15 @@
 			path = Property;
 			sourceTree = "<group>";
 		};
+		A5CE00000000000000000130 /* Timeline */ = {
+			isa = PBXGroup;
+			children = (
+				A5CE00000000000000000128 /* EventDraft.swift */,
+				A5CE00000000000000000129 /* TimelineView.swift */,
+			);
+			path = Timeline;
+			sourceTree = "<group>";
+		};
 		A5CE00000000000000000124 /* Now */ = {
 			isa = PBXGroup;
 			children = (
@@ -204,6 +227,15 @@
 				A5CE00000000000000000113 /* SettingsView.swift */,
 			);
 			path = Settings;
+			sourceTree = "<group>";
+		};
+		A5CE00000000000000000133 /* Maintenance */ = {
+			isa = PBXGroup;
+			children = (
+				A5CE00000000000000000131 /* Maintenance.swift */,
+				A5CE00000000000000000132 /* MaintenanceViews.swift */,
+			);
+			path = Maintenance;
 			sourceTree = "<group>";
 		};
 		A5CE00000000000000000126 /* Components */ = {
@@ -262,6 +294,10 @@
 				A5CE00000000000000000214 /* ComponentViews.swift in Sources */,
 				A5CE00000000000000000215 /* RootView.swift in Sources */,
 				A5CE00000000000000000216 /* Shells.swift in Sources */,
+				A5CE00000000000000000219 /* EventDraft.swift in Sources */,
+				A5CE00000000000000000220 /* TimelineView.swift in Sources */,
+				A5CE00000000000000000221 /* Maintenance.swift in Sources */,
+				A5CE00000000000000000222 /* MaintenanceViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -300,6 +336,7 @@
 				A5CE00000000000000000041 /* AsKeptCore */,
 				A5CE00000000000000000042 /* AsKeptStore */,
 				A5CE00000000000000000043 /* AsKeptFixtures */,
+				A5CE00000000000000000047 /* AsKeptArchive */,
 			);
 			productName = AsKept;
 			productReference = A5CE00000000000000000021 /* AsKept.app */;
@@ -322,6 +359,7 @@
 				A5CE00000000000000000044 /* AsKeptCore */,
 				A5CE00000000000000000045 /* AsKeptStore */,
 				A5CE00000000000000000046 /* AsKeptFixtures */,
+				A5CE00000000000000000048 /* AsKeptArchive */,
 			);
 			productName = AsKeptTests;
 			productReference = A5CE00000000000000000022 /* AsKeptTests.xctest */;
@@ -664,6 +702,16 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A5CE00000000000000000040 /* XCLocalSwiftPackageReference "../Packages/AsKeptKit" */;
 			productName = AsKeptFixtures;
+		};
+		A5CE00000000000000000047 /* AsKeptArchive */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A5CE00000000000000000040 /* XCLocalSwiftPackageReference "../Packages/AsKeptKit" */;
+			productName = AsKeptArchive;
+		};
+		A5CE00000000000000000048 /* AsKeptArchive */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A5CE00000000000000000040 /* XCLocalSwiftPackageReference "../Packages/AsKeptKit" */;
+			productName = AsKeptArchive;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

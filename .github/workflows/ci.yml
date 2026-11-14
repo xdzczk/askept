@@ -27,6 +27,8 @@ jobs:
           swift test --package-path Packages/AsKeptKit
       - name: Core purity
         run: Scripts/check-core-purity.sh
+      - name: Archive validator
+        run: python3 spec/tools/validate_askept.py spec/examples/demo-townhouse.askept
 
   linux:
     runs-on: ubuntu-latest
@@ -41,3 +43,5 @@ jobs:
           TZ: Pacific/Kiritimati
       - name: Core purity
         run: Scripts/check-core-purity.sh
+      - name: Archive validator
+        run: python3 spec/tools/validate_askept.py spec/examples/demo-townhouse.askept

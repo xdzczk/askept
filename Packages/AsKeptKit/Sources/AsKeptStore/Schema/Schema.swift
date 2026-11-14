@@ -2,7 +2,7 @@ import Foundation
 import GRDB
 
 enum Schema {
-    static let currentVersion = 1
+    static let currentVersion = 2
     /// "AsKp"
     static let applicationID = 0x41734B70
 
@@ -20,7 +20,18 @@ enum Schema {
         migrator.registerMigration("v1") { database in
             try database.execute(sql: script)
             try database.execute(sql: "PRAGMA application_id = \(applicationID)")
-            try database.execute(sql: "PRAGMA user_version = \(currentVersion)")
+            try database.execute(sql: "PRAGMA user_version = 1")
+        }
+        migrator.registerMigration("v2") { database in
+            try database.execute(sql: """
+            CREATE VIRTUAL TABLE search_index USING fts5(
+              entity_id UNINDEXED,
+              kind UNINDEXED,
+              body,
+              tokenize = 'unicode61 remove_diacritics 2'
+            );
+            """)
+            try database.execute(sql: "PRAGMA user_version = 2")
         }
         if let failingMigration {
             migrator.registerMigration("v2-test") { database in

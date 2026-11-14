@@ -31,12 +31,16 @@ let package = Package(
             dependencies: [
                 "AsKeptCore",
                 "AsKeptStore",
+                "AsKeptArchive",
                 "AsKeptFixtures",
                 .product(name: "GRDB", package: "GRDB.swift"),
             ],
             exclude: ["Fixtures/db/v1.sqlite"]
         ),
-        .testTarget(name: "AsKeptArchiveTests", dependencies: ["AsKeptArchive"]),
+        .testTarget(
+            name: "AsKeptArchiveTests",
+            dependencies: ["AsKeptArchive", "AsKeptCore", "AsKeptFixtures"]
+        ),
     ],
     swiftLanguageModes: [.v6]
 )

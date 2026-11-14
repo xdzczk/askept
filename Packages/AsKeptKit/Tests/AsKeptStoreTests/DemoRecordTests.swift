@@ -71,9 +71,9 @@ import Testing
     let store = try RecordStore(directory: copy)
     let snapshot = try store.snapshot()
     #expect(snapshot.events == DemoProperty.make().events)
-    #expect(try store.queue.read(DatabaseOpener.userVersion) == 1)
+    #expect(try store.queue.read(DatabaseOpener.userVersion) == 2)
     let backups = try FileManager.default.contentsOfDirectory(at: copy.appendingPathComponent("backups"), includingPropertiesForKeys: nil)
-    #expect(backups.isEmpty)
+    #expect(backups.contains { $0.lastPathComponent == "record-before-v2.sqlite" })
     #expect(try Data(contentsOf: fixture) == before)
 }
 

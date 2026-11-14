@@ -167,11 +167,23 @@ public final class RecordStore: Sendable {
         }
     }
 
-    public func retireComponent(_ id: EntityID, now: Instant) throws {
+    public func retireComponent(_ id: EntityID, on date: PartialDate, eventID: EntityID, now: Instant) throws {
         try mutate { snapshot in
             guard let index = snapshot.components.firstIndex(where: { $0.id == id }) else { throw StoreError.notFound }
+            let name = snapshot.components[index].name
             snapshot.components[index].status = .ComponentStatus.retired
             snapshot.components[index].updatedAt = now
+            snapshot.events.append(
+                Event(
+                    id: eventID,
+                    kind: .EventKind.removed,
+                    title: "\(name) retired",
+                    occurredOn: date,
+                    subject: .component(id),
+                    createdAt: now,
+                    updatedAt: now
+                )
+            )
         }
     }
 
@@ -368,13 +380,60 @@ public final class RecordStore: Sendable {
         }
     }
 
+    /// Stores the bytes first, then the row. A failed row leaves an unreferenced file, never a row without bytes.
+    public func attachFile(
+        bytes: Data,
+        attachment: Attachment,
+        now: Instant
+    ) throws -> Attachment {
+        let stored = try BlobStore.ingest(recordDirectory: directory, bytes: bytes, now: now)
+        var row = attachment
+        row.sha256 = stored.sha256
+        row.byteSize = stored.byteSize
+        try addAttachment(row)
+        return row
+    }
+
+    public func linkAttachment(_ attachmentID: EntityID, link: AttachmentLink, now: Instant) throws {
+        try mutate { snapshot in
+            guard let index = snapshot.attachments.firstIndex(where: { $0.id == attachmentID }) else {
+                throw StoreError.notFound
+            }
+            snapshot.attachments[index].links.append(link)
+            snapshot.attachments[index].updatedAt = now
+        }
+    }
+
+    public var isHeld: Bool {
+        FileManager.default.fileExists(atPath: directory.appendingPathComponent("held/record.json").path)
+    }
+
+    public func garbageCollect(now: Instant, graceDays: Int = BlobStore.graceDays) throws -> [String] {
+        if isHeld { return [] }
+        let referenced = Set(try snapshot().attachments.map(\.sha256))
+        return try BlobStore.garbageCollect(recordDirectory: directory, referenced: referenced, now: now, graceDays: graceDays)
+    }
+
+    public func verify() throws -> RecordVerification {
+        let snapshot = try snapshot()
+        let damaged = BlobStore.damagedTitles(recordDirectory: directory, attachments: snapshot.attachments)
+        let checks = try queue.inDatabase { database -> (String, Int) in
+            let integrity = try String.fetchOne(database, sql: "PRAGMA integrity_check") ?? ""
+            let foreign = try Int.fetchOne(database, sql: "SELECT COUNT(*) FROM pragma_foreign_key_check") ?? 0
+            return (integrity, foreign)
+        }
+        return RecordVerification(damagedTitles: damaged, integrityOK: checks.0 == "ok", foreignKeysOK: checks.1 == 0)
+    }
+
     public func ruleStatus(_ id: EntityID, today: CivilDate) throws -> RuleStatus {
+        if isHeld { throw StoreError.held }
         let snapshot = try snapshot()
         guard let rule = snapshot.maintenanceRules.first(where: { $0.id == id }) else { throw StoreError.notFound }
         return RuleEvaluation.status(of: rule, in: snapshot, today: today)
     }
 
     public func nowSummary(today: CivilDate) throws -> NowSummary {
+        if isHeld { return .held() }
         let snapshot = try snapshot()
         let rules = snapshot.maintenanceRules.filter(\.isActive).map { rule in
             NowSummary.RuleInput(
@@ -461,6 +520,7 @@ public final class RecordStore: Sendable {
         checkpoint: WriteCheckpoint? = nil,
         _ body: (inout RecordSnapshot) throws -> Void
     ) throws {
+        if isHeld { throw StoreError.held }
         try queue.write { database in
             var snapshot = try SnapshotReader.read(database)
             try body(&snapshot)
@@ -491,6 +551,12 @@ private enum RuleLinking {
                 continue
             }
             throw StoreError.eventKindCannotResolve
+        }
+        var installs: [EntityID: Int] = [:]
+        for event in snapshot.events where event.kind.rawValue == Vocabulary.EventKind.installed.rawValue {
+            guard case .component(let component) = event.subject else { continue }
+            installs[component, default: 0] += 1
+            if installs[component, default: 0] > 1 { throw StoreError.duplicateInstall }
         }
     }
 }

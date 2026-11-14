@@ -316,6 +316,8 @@ private func exercise(_ name: String, on store: RecordStore) throws {
     case "retire":
         try store.retireComponent(
             try #require(snapshot.components.first { $0.name == "Windows" }).id,
+            on: .day(CivilDate(year: 2026, month: 11, day: 1)!),
+            eventID: ids.next(),
             now: now
         )
     case "replace":
