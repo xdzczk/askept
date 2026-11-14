@@ -10,7 +10,7 @@ final class AppEnvironment {
     let library: RecordLibrary
     let clock: any Clock
     let identifiers: IdentifierSource
-    /// Debug builds offer the sample again from Settings. First launch always offers it.
+    /// The sample property is available from Settings in every build, including release.
     let allowsSampleInSettings: Bool
 
     init(
@@ -31,16 +31,8 @@ final class AppEnvironment {
             library: try RecordLibrary(root: libraryRoot()),
             clock: clock,
             identifiers: UUIDv7Generator(clock: clock, randomness: SystemRandomness()),
-            allowsSampleInSettings: isDebug
+            allowsSampleInSettings: true
         )
-    }
-
-    private static var isDebug: Bool {
-        #if DEBUG
-        true
-        #else
-        false
-        #endif
     }
 
     private static func libraryRoot() throws -> URL {

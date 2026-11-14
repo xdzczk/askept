@@ -6,7 +6,7 @@ The record lives on the device where it was created. AsKept has no account and d
 
 ## Status
 
-The record can be created, maintained, searched, and copied. History keeps the precision of a date, including a year with no month. Maintenance can be logged or skipped, and reminders on this device follow the planner. Documents are stored by their SHA-256. An `.askept` file is a ZIP of `record.json` and those documents. A file this version does not fully understand is held and is not edited. Search is an FTS5 index. Export is not encrypted. Two weeks of use on a real house, and a TestFlight build, are still to be done by hand.
+The record can be created, maintained, searched, and copied. History keeps the precision of a date, including a year with no month. Maintenance can be logged or skipped, and reminders on this device follow the planner. Documents are stored by their SHA-256. An `.askept` file is a ZIP of `record.json` and those documents. A file this version does not fully understand is held and is not edited. Search is an FTS5 index. A copy can be wrapped with an age passphrase; an unencrypted copy says so, and a forgotten passphrase cannot be recovered. Two weeks of use on a real house, and a TestFlight build, are still to be done by hand.
 
 The bundle identifier `provisional.askept.app` and the document type `provisional.askept.record` in `App/Config/Base.xcconfig` are provisional. They are not a domain chosen for the project. Replace them in `App/Config/Local.xcconfig` before a file leaves this machine. The implementation plan is `docs/IMPLEMENTATION_PLAN.md`. Schedule results are specified in `spec/maintenance-schedules.md`. The database schema is `docs/schema/schema.sql`.
 

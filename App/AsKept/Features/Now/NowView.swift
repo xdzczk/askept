@@ -56,6 +56,10 @@ struct NowView: View {
             } else if summary.isAllClear {
                 Text("All clear")
             }
+            if let reminder = copyReminder(today: today) {
+                Text(reminder)
+                    .foregroundStyle(.secondary)
+            }
             if !summary.needsAttention.isEmpty {
                 Section(MaintenancePhrasing.phase(.overdue, count: summary.needsAttention.count)) {
                     ForEach(summary.needsAttention, id: \.ruleID) { item in
@@ -94,6 +98,18 @@ struct NowView: View {
                 Text("A rule in this record cannot be evaluated by this version, so this is not all clear.")
             }
         }
+    }
+
+    private func copyReminder(today: CivilDate) -> String? {
+        guard let snapshot = property?.snapshot,
+              let created = snapshot.property.createdAt.civilDate(inTimeZone: snapshot.property.timeZone) else {
+            return nil
+        }
+        let last = ExportLog.lastExport(snapshot.property.id)?.civilDate(inTimeZone: snapshot.property.timeZone)
+        guard ExportFreshness.needsACopyReminder(lastExport: last, recordCreated: created, today: today) else {
+            return nil
+        }
+        return "This record has not been copied out for 90 days. A copy is a file you keep. It is not shared with another device."
     }
 
     private func reload() async {

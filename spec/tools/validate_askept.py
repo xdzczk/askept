@@ -33,6 +33,10 @@ def main(argv):
     if len(argv) != 2:
         return fail("usage: validate_askept.py <file.askept>")
     path = argv[1]
+    with open(path, "rb") as handle:
+        prefix = handle.read(len(b"age-encryption.org/v1"))
+    if prefix.startswith(b"age-encryption.org/v1"):
+        return fail("age passphrase file; decrypt it before validating the archive")
     try:
         archive = zipfile.ZipFile(path)
     except zipfile.BadZipFile:

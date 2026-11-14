@@ -2,7 +2,7 @@
 
 Draft. The compatibility promise starts when version 1.0 ships.
 
-An `.askept` file is a ZIP archive. The first entry is `mimetype`, stored uncompressed, containing `application/vnd.askept.record+zip`. The archive also contains `README.txt`, `manifest.json`, `record.json`, and blobs at `blobs/sha256/<two hex characters>/<sha256>`. There is no ZIP encryption. This draft's export is not encrypted.
+An `.askept` file is a ZIP archive. The first entry is `mimetype`, stored uncompressed, containing `application/vnd.askept.record+zip`. The archive also contains `README.txt`, `manifest.json`, `record.json`, and blobs at `blobs/sha256/<two hex characters>/<sha256>`. There is no ZIP encryption. A copy may instead be that ZIP wrapped in an [age](https://age-encryption.org/v1) v1 passphrase file. The wrapper is recognised by the leading text `age-encryption.org/v1`. The passphrase is not stored in the file or by AsKept, and a forgotten passphrase cannot be recovered. An unencrypted copy is still a ZIP, and the export screen says so.
 
 `manifest.json` names the format `askept-record`, a `format_version` of `major.minor`, the record identifier, when the file was exported, and the SHA-256 and size of `record.json` and of every blob.
 

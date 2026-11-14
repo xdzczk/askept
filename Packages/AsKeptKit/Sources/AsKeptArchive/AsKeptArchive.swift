@@ -31,7 +31,7 @@ public enum AsKeptArchive {
     public static let readme = """
     This is an AsKept record, a ZIP archive of one property.
     record.json describes the property. Files under blobs/sha256 are the original documents, named by their SHA-256.
-    The record is not encrypted.
+    This ZIP is not encrypted. A copy may be wrapped in an age passphrase file. That passphrase is not stored, and a forgotten one cannot be recovered.
     """
 
     public static func export(snapshot: RecordSnapshot, blobs: [String: Data], exportedAt: Instant) throws -> Data {

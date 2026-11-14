@@ -41,6 +41,8 @@ import Testing
     manifest["format_version"] = "99.0"
     let major = AsKeptArchive.reexport(manifest: JSONText.data(from: manifest), record: heldRecord, blobs: read.blobs)
     try major.write(to: examples.appendingPathComponent("forward-compat/newer-major.askept"))
+    let understood = try understoodMinorArchive()
+    try understood.write(to: examples.appendingPathComponent("forward-compat/newer-minor-understood.askept"))
 }
 
 @Test func keepingBothRemapsEveryIdentifierAndKeepsBlobHashes() throws {
@@ -78,6 +80,21 @@ import Testing
     #expect(RecordJSONProbe.isFullyUnderstood(data) == false)
 }
 
+@Test func anUnknownScheduleAndEventKindStayEditable() throws {
+    let file = try understoodMinorArchive()
+    let opened = try AsKeptArchive.read(file)
+    #expect(opened.fullyUnderstood)
+    #expect(opened.formatVersion == "1.99")
+    let record = String(decoding: opened.recordJSON, as: UTF8.self)
+    #expect(record.contains("painted"))
+    #expect(record.contains("lunar"))
+    let again = try AsKeptArchive.export(snapshot: opened.snapshot, blobs: opened.blobs, exportedAt: opened.exportedAt)
+    let reread = try AsKeptArchive.read(again)
+    let exported = String(decoding: reread.recordJSON, as: UTF8.self)
+    #expect(exported.contains("painted"))
+    #expect(exported.contains("lunar"))
+}
+
 @Test func anUnknownEventKindStaysUnderstood() throws {
     var snapshot = DemoProperty.make()
     snapshot.events[0].kind = Vocabulary("painted")!
@@ -85,6 +102,18 @@ import Testing
     let decoded = try RecordJSONProbe.decode(data)
     #expect(decoded.events.contains { $0.kind.rawValue == "painted" })
     #expect(RecordJSONProbe.isFullyUnderstood(data))
+}
+
+private func understoodMinorArchive() throws -> Data {
+    var snapshot = DemoProperty.make()
+    snapshot.events[0].kind = Vocabulary("painted")!
+    snapshot.maintenanceRules[0].schedule = "{\"cycle\":\"full\",\"type\":\"lunar\"}"
+    let exportedAt = Instant(isoText: "2026-11-14T12:00:00.000Z")!
+    let file = try AsKeptArchive.export(snapshot: snapshot, blobs: DemoProperty.blobs, exportedAt: exportedAt)
+    let read = try AsKeptArchive.read(file)
+    var manifest = try #require(JSONSerialization.jsonObject(with: read.manifestJSON) as? [String: Any])
+    manifest["format_version"] = "1.99"
+    return try rewrite(read, manifest: manifest, record: read.recordJSON, blobs: read.blobs)
 }
 
 private func identifiers(_ snapshot: RecordSnapshot) -> [EntityID] {

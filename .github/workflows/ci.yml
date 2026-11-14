@@ -27,8 +27,16 @@ jobs:
           swift test --package-path Packages/AsKeptKit
       - name: Core purity
         run: Scripts/check-core-purity.sh
+      - name: No network client
+        run: Scripts/check-no-network.sh
+      - name: Copy does not claim a shared record
+        run: Scripts/check-copy.sh
       - name: Archive validator
         run: python3 spec/tools/validate_askept.py spec/examples/demo-townhouse.askept
+      - name: Install age
+        run: brew install age
+      - name: Age interop
+        run: python3 Scripts/check-age-interop.py
 
   linux:
     runs-on: ubuntu-latest
@@ -45,5 +53,19 @@ jobs:
           TZ: Pacific/Kiritimati
       - name: Core purity
         run: Scripts/check-core-purity.sh
+      - name: No network client
+        run: Scripts/check-no-network.sh
+      - name: Copy does not claim a shared record
+        run: Scripts/check-copy.sh
       - name: Archive validator
         run: python3 spec/tools/validate_askept.py spec/examples/demo-townhouse.askept
+      - name: Install age
+        run: |
+          apt-get update && apt-get install -y age || true
+          if ! command -v age >/dev/null; then
+            curl -fsSL -o /tmp/age.tar.gz https://github.com/FiloSottile/age/releases/download/v1.2.1/age-v1.2.1-linux-amd64.tar.gz
+            tar -C /usr/local/bin --strip-components=1 -xzf /tmp/age.tar.gz age/age
+          fi
+          age --version
+      - name: Age interop
+        run: python3 Scripts/check-age-interop.py

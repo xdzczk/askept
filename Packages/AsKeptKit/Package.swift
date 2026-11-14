@@ -13,6 +13,7 @@ let package = Package(
         .library(name: "AsKeptStore", targets: ["AsKeptStore"]),
         .library(name: "AsKeptArchive", targets: ["AsKeptArchive"]),
         .library(name: "AsKeptFixtures", targets: ["AsKeptFixtures"]),
+        .executable(name: "askept-age", targets: ["askept-age"]),
     ],
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.0"),
@@ -28,6 +29,7 @@ let package = Package(
             resources: [.copy("Schema/schema.sql")]
         ),
         .target(name: "AsKeptArchive", dependencies: ["AsKeptCore"]),
+        .executableTarget(name: "askept-age", dependencies: ["AsKeptArchive"]),
         .target(name: "AsKeptFixtures", dependencies: ["AsKeptCore"]),
         .testTarget(name: "AsKeptCoreTests", dependencies: ["AsKeptCore"]),
         .testTarget(
@@ -43,7 +45,8 @@ let package = Package(
         ),
         .testTarget(
             name: "AsKeptArchiveTests",
-            dependencies: ["AsKeptArchive", "AsKeptCore", "AsKeptFixtures"]
+            dependencies: ["AsKeptArchive", "AsKeptCore", "AsKeptFixtures"],
+            exclude: ["Fixtures"]
         ),
     ],
     swiftLanguageModes: [.v6]

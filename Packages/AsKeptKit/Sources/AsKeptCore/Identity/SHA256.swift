@@ -2,8 +2,12 @@ import Foundation
 
 /// SHA-256, so a blob hash does not depend on a platform crypto framework.
 public enum SHA256 {
+    public static func digest(_ data: Data) -> [UInt8] {
+        hash(Array(data))
+    }
+
     public static func hex(_ data: Data) -> String {
-        let digest = hash(Array(data))
+        let digest = digest(data)
         let hex = Array("0123456789abcdef".utf8)
         var characters: [UInt8] = []
         characters.reserveCapacity(64)

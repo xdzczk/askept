@@ -188,30 +188,7 @@ struct DocumentsView: View {
     var body: some View {
         Group {
             if let property {
-                List {
-                    ForEach(property.snapshot?.attachments ?? []) { attachment in
-                        VStack(alignment: .leading) {
-                            Text(attachment.title ?? attachment.filename)
-                            Text(attachment.filename)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    Button("Attach a file") { importing = true }
-                }
-                .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { result in
-                    guard case .success(let url) = result else { return }
-                    Task {
-                        let accessed = url.startAccessingSecurityScopedResource()
-                        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-                        do {
-                            let data = try Data(contentsOf: url)
-                            try await property.attach(bytes: data, filename: url.lastPathComponent, title: url.deletingPathExtension().lastPathComponent)
-                        } catch {
-                            message = Phrasing.message(for: error)
-                        }
-                    }
-                }
+                documents(property)
             } else {
                 ProgressView("Opening the record")
             }
@@ -223,12 +200,54 @@ struct DocumentsView: View {
             Text(message ?? "")
         }
     }
+
+    private func documents(_ property: PropertyScreenModel) -> some View {
+        let attachments = property.snapshot?.attachments ?? []
+        return Group {
+            if attachments.isEmpty {
+                VStack(spacing: 16) {
+                    ContentUnavailableView(
+                        "No documents yet",
+                        systemImage: "doc",
+                        description: Text("A file you attach is copied into this record and checked by its SHA-256.")
+                    )
+                    Button("Attach a file") { importing = true }
+                }
+            } else {
+                List {
+                    ForEach(attachments) { attachment in
+                        VStack(alignment: .leading) {
+                            Text(attachment.title ?? attachment.filename)
+                            Text(attachment.filename)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    Button("Attach a file") { importing = true }
+                }
+            }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { result in
+            guard case .success(let url) = result else { return }
+            Task {
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                do {
+                    let data = try Data(contentsOf: url)
+                    try await property.attach(bytes: data, filename: url.lastPathComponent, title: url.deletingPathExtension().lastPathComponent)
+                } catch {
+                    message = Phrasing.message(for: error)
+                }
+            }
+        }
+    }
 }
 
 struct SearchView: View {
     let property: PropertyScreenModel?
     @State private var query = ""
     @State private var hits: [SearchHit] = []
+    @State private var searched = false
 
     var body: some View {
         List {
@@ -236,6 +255,9 @@ struct SearchView: View {
                 .accessibilityIdentifier("searchField")
                 .onSubmit { Task { await run() } }
             Button("Search") { Task { await run() } }
+            if searched && query.isEmpty == false && hits.isEmpty {
+                Text("Nothing in this record matches that.")
+            }
             ForEach(hits, id: \.id) { hit in
                 VStack(alignment: .leading) {
                     Text(hit.title)
@@ -249,6 +271,7 @@ struct SearchView: View {
     }
 
     private func run() async {
+        searched = true
         hits = await property?.search(query) ?? []
     }
 }

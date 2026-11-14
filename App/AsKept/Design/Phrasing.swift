@@ -8,6 +8,18 @@ enum Phrasing {
         if let form = error as? FormError {
             return form.message
         }
+        if let age = error as? AgeError {
+            switch age {
+            case .emptyPassphrase:
+                return "A passphrase is required."
+            case .workFactor:
+                return "This file asks for more work than this version will spend on a passphrase."
+            case .header, .truncated:
+                return "This file is damaged and was not opened."
+            case .passphrase:
+                return "That passphrase did not open the file."
+            }
+        }
         if let archive = error as? ArchiveError {
             switch archive {
             case .newerMajor(let version):

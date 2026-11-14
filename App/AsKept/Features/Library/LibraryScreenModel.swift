@@ -11,6 +11,7 @@ final class LibraryScreenModel {
     private let environment: AppEnvironment
     private(set) var records: [RecordSummary] = []
     var selectedID: EntityID?
+    var passphrasePrompt: PassphrasePrompt?
     private(set) var errorMessage: String?
 
     init(environment: AppEnvironment) {
@@ -95,9 +96,19 @@ final class LibraryScreenModel {
         return try await Task.detached { try library.open(selectedID) }.value
     }
 
-    /// A copy. The file is not encrypted. Keeping both clones every identifier; a file this version does not fully understand cannot be cloned.
-    func restore(data: Data, keepBoth: Bool) async throws -> EntityID {
-        let read = try AsKeptArchive.read(data)
+    /// A copy. An age-wrapped file needs a passphrase, which is not stored. Keeping both clones every identifier; a file this version does not fully understand cannot be cloned.
+    func restore(data: Data, keepBoth: Bool, passphrase: String? = nil) async throws -> EntityID? {
+        let plain: Data
+        if AgeFile.isEncrypted(data) {
+            guard let passphrase, passphrase.isEmpty == false else {
+                passphrasePrompt = PassphrasePrompt(data: data, keepBoth: keepBoth)
+                return nil
+            }
+            plain = try AgeFile.decrypt(data, passphrase: passphrase)
+        } else {
+            plain = data
+        }
+        let read = try AsKeptArchive.read(plain)
         let exists = records.contains { $0.id == read.recordID }
         if exists && keepBoth {
             guard read.fullyUnderstood else { throw StoreError.held }
@@ -113,11 +124,22 @@ final class LibraryScreenModel {
         return try await importRecord(read.snapshot, blobs: read.blobs, heldRecord: heldRecord, heldManifest: heldManifest)
     }
 
-    func exportSelected() async throws -> Data {
+    func finishRestore(passphrase: String) async {
+        guard let prompt = passphrasePrompt else { return }
+        do {
+            _ = try await restore(data: prompt.data, keepBoth: prompt.keepBoth, passphrase: passphrase)
+            passphrasePrompt = nil
+            errorMessage = nil
+        } catch {
+            errorMessage = Phrasing.message(for: error)
+        }
+    }
+
+    func exportSelected(passphrase: String?) async throws -> Data {
         guard let selectedID else { throw StoreError.notFound }
         let library = environment.library
         let now = environment.clock.now()
-        return try await Task.detached {
+        let plain = try await Task.detached {
             let store = try library.open(selectedID)
             if store.isHeld {
                 let record = try Data(contentsOf: store.directory.appendingPathComponent("held/record.json"))
@@ -135,6 +157,11 @@ final class LibraryScreenModel {
                 blobs[hash] = try BlobStore.read(recordDirectory: store.directory, sha256: hash)
             }
             return try AsKeptArchive.export(snapshot: snapshot, blobs: blobs, exportedAt: now)
+        }.value
+        guard let passphrase else { return plain }
+        return try await Task.detached {
+            var randomness = SystemRandomness()
+            return try AgeFile.encrypt(plain, passphrase: passphrase, randomness: &randomness)
         }.value
     }
 
