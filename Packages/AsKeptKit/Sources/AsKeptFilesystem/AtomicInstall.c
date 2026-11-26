@@ -8,13 +8,13 @@
 #include <sys/file.h>
 #include <unistd.h>
 
-int askept_install_directory(const char *staged, const char *destination, int replace) {
+int askept_atomic_rename(const char *staged, const char *destination, int replace) {
 #if defined(__APPLE__)
     int result = renameatx_np(AT_FDCWD, staged, AT_FDCWD, destination, replace ? RENAME_SWAP : RENAME_EXCL);
 #elif defined(__linux__)
     int result = renameat2(AT_FDCWD, staged, AT_FDCWD, destination, replace ? RENAME_EXCHANGE : RENAME_NOREPLACE);
 #else
-#error Atomic record installation requires an exclusive and an exchange rename.
+#error AsKept requires an exclusive and an exchange rename.
 #endif
     return result == 0 ? 0 : errno;
 }

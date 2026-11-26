@@ -34,6 +34,7 @@ let package = Package(
         ),
         .target(name: "AsKeptArchive", dependencies: [
             "AsKeptCore",
+            "AsKeptFilesystem",
             "Miniz",
             .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux])),
             .product(name: "CryptoExtras", package: "swift-crypto"),

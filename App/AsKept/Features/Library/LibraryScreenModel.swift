@@ -150,7 +150,7 @@ final class LibraryScreenModel {
                 let copy = workspace.url.appendingPathComponent("incoming.askept")
                 let accessed = url.startAccessingSecurityScopedResource()
                 defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-                guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                guard url.isFileURL, try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
                     throw ArchiveError.unexpectedEntry
                 }
                 try FileManager.default.copyItem(at: url, to: copy)

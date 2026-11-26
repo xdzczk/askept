@@ -237,6 +237,9 @@ struct DocumentsView: View {
                 let accessed = url.startAccessingSecurityScopedResource()
                 defer { if accessed { url.stopAccessingSecurityScopedResource() } }
                 do {
+                    guard url.isFileURL, try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                        throw FormError.attachmentFile
+                    }
                     try await property.attach(from: url, filename: url.lastPathComponent, title: url.deletingPathExtension().lastPathComponent)
                 } catch {
                     message = Phrasing.message(for: error)

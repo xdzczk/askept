@@ -308,6 +308,40 @@ func malformedArchiveIsRefused(_ fault: String) throws {
     }
 }
 
+@Test func fileExportPublishesOnlyACompletedArchiveAndPreservesExistingFiles() throws {
+    let workspace = try ArchiveWorkspace()
+    let output = workspace.url.appendingPathComponent("copy.askept")
+    let blobs = workspace.url.appendingPathComponent("blobs", isDirectory: true)
+    let files = FileManager.default
+    try files.createDirectory(at: blobs, withIntermediateDirectories: false)
+    for (hash, bytes) in DemoProperty.blobs {
+        try bytes.write(to: blobs.appendingPathComponent(hash))
+    }
+    let snapshot = DemoProperty.make()
+    #expect(throws: ArchiveError.missingBlob) {
+        try AsKeptArchive.export(snapshot: snapshot, exportedAt: archiveTestInstant, to: output) { _ in
+            throw ArchiveError.missingBlob
+        }
+    }
+    #expect(try files.contentsOfDirectory(atPath: workspace.url.path) == ["blobs"])
+
+    let prior = Data("prior destination".utf8)
+    try prior.write(to: output)
+    #expect(throws: (any Error).self) {
+        try AsKeptArchive.export(snapshot: snapshot, exportedAt: archiveTestInstant, to: output) {
+            blobs.appendingPathComponent($0)
+        }
+    }
+    #expect(try Data(contentsOf: output) == prior)
+    try files.removeItem(at: output)
+
+    try AsKeptArchive.export(snapshot: snapshot, exportedAt: archiveTestInstant, to: output) {
+        blobs.appendingPathComponent($0)
+    }
+    #expect(try AsKeptArchive.read(from: output).snapshot == snapshot)
+    #expect(try files.contentsOfDirectory(atPath: workspace.url.path).sorted() == ["blobs", "copy.askept"])
+}
+
 @Test func zip64CrossesTheLegacyEntryCountBoundary() throws {
     let workspace = try ArchiveWorkspace()
     let file = workspace.url.appendingPathComponent("many.zip")

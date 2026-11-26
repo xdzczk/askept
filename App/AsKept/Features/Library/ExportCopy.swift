@@ -68,6 +68,10 @@ enum CopySavePanel {
             defer { do { try files.removeItem(at: folder) } catch {} }
             let staged = folder.appendingPathComponent(file.url.lastPathComponent)
             try files.copyItem(at: file.url, to: staged)
+            let output = try FileHandle(forWritingTo: staged)
+            defer { try? output.close() }
+            try output.synchronize()
+            try output.close()
             if files.fileExists(atPath: destination.path) {
                 _ = try files.replaceItemAt(destination, withItemAt: staged)
             } else {
@@ -154,6 +158,9 @@ struct PassphraseEntry: View {
             return
         }
         localMessage = nil
-        submit(text)
+        let submitted = text
+        text = ""
+        again = ""
+        submit(submitted)
     }
 }

@@ -184,7 +184,7 @@ public final class RecordLibrary: Sendable {
     }
 
     private func exchange(_ staged: URL, _ destination: URL, replacing: Bool) throws {
-        let code = askept_install_directory(staged.path, destination.path, replacing ? 1 : 0)
+        let code = askept_atomic_rename(staged.path, destination.path, replacing ? 1 : 0)
         guard code != 0 else { return }
         if code == EEXIST { throw StoreError.recordExists }
         throw NSError(domain: NSPOSIXErrorDomain, code: Int(code))

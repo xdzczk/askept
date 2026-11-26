@@ -93,6 +93,9 @@ public enum AsKeptArchive {
     }
 
     public static func read(from source: URL) throws -> ArchiveRead<URL> {
+        guard source.isFileURL, try source.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+            throw ArchiveError.unexpectedEntry
+        }
         let (manifest, record, header, snapshot, zip, members) = try open(source)
         let workspace = try ArchiveWorkspace()
         var blobs: [String: URL] = [:]
@@ -210,7 +213,7 @@ public enum AsKeptArchive {
     ) throws {
         guard manifest.count <= jsonLimit, record.count <= jsonLimit else { throw ArchiveError.archiveLimit }
         // Do not expose an incomplete output even if the disk fills.
-        let workspace = try ArchiveWorkspace()
+        let workspace = try ArchiveWorkspace(near: destination, prefix: ".askept-export-")
         let partial = workspace.url.appendingPathComponent("output")
         let reserve = UInt64(manifest.count + record.count + 1024) + UInt64(sizes.count) * 512
         let forceZIP64 = try needsZIP64(sizes: sizes.values, overhead: reserve, entries: sizes.count + 4)
@@ -222,7 +225,15 @@ public enum AsKeptArchive {
             try zip.addFile(source, name: blobPath(hash), size: size)
         }
         try zip.finish()
-        try FileManager.default.moveItem(at: partial, to: destination)
+        let output = try FileHandle(forWritingTo: partial)
+        do {
+            try output.synchronize()
+            try output.close()
+        } catch {
+            try? output.close()
+            throw error
+        }
+        try workspace.publishOutput(to: destination)
     }
 
     static func needsZIP64(sizes: some Sequence<UInt64>, overhead: UInt64, entries: Int) throws -> Bool {

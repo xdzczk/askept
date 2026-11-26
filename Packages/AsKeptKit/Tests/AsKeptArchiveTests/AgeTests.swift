@@ -29,6 +29,13 @@ import Testing
     }
 }
 
+@Test func aScryptMemoryFailureReturnsAnAgeError() {
+    #expect(throws: AgeError.keyDerivation) {
+        try AgeFile.wrappingKey(passphrase: "phrase", salt: Data(repeating: 0, count: 16),
+                                workFactor: AgeFile.defaultWorkFactor, memoryLimit: 1)
+    }
+}
+
 @Test func ageRoundTripsWithInjectedRandomness() throws {
     var randomness = FixedRandomness(bytes: Array(0..<48))
     let plain = Data("the boiler manual".utf8)
@@ -72,6 +79,26 @@ func ageAuthenticatesTheFinalChunk(count: Int) throws {
     }
     #expect(!FileManager.default.fileExists(atPath: output.path))
     #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["source"])
+
+    let prior = Data("prior destination".utf8)
+    try prior.write(to: output)
+    #expect(throws: AgeError.self) {
+        try AgeFile.decrypt(from: source, to: output, passphrase: "phrase")
+    }
+    try cipher.write(to: source)
+    #expect(throws: AgeError.passphrase) {
+        try AgeFile.decrypt(from: source, to: output, passphrase: "wrong")
+    }
+    #expect(throws: (any Error).self) {
+        try AgeFile.decrypt(from: source, to: output, passphrase: "phrase")
+    }
+    var secondRandomness = FixedRandomness(bytes: Array(0..<48))
+    #expect(throws: (any Error).self) {
+        try AgeFile.encrypt(from: source, to: output, passphrase: "phrase", workFactor: 4,
+                            randomness: &secondRandomness)
+    }
+    #expect(try Data(contentsOf: output) == prior)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted() == ["output", "source"])
 }
 
 private struct FixedRandomness: Randomness {

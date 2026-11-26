@@ -10,6 +10,7 @@ import pty
 import shutil
 import subprocess
 import sys
+import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "Packages" / "AsKeptKit"
@@ -50,26 +51,25 @@ def main():
         text=True,
     ).strip()
     tool = str(pathlib.Path(bin_dir) / "askept-age")
-    work = pathlib.Path(os.environ.get("TMPDIR", "/tmp")) / "askept-age-interop"
-    if work.exists():
-        shutil.rmtree(work)
-    work.mkdir()
-    plain = work / "plain.bin"
-    plain.write_bytes(b"the boiler manual")
-    ours = work / "ours.age"
-    subprocess.check_call([tool, "encrypt", "14", "correct horse", str(plain), str(ours)])
-    opened = work / "opened.bin"
-    run_pty(["age", "-d", "-o", str(opened), str(ours)], ["correct horse"])
-    if opened.read_bytes() != plain.read_bytes():
-        print("age did not decrypt the file this repository wrote", file=sys.stderr)
-        return 1
-    theirs = work / "theirs.age"
-    run_pty(["age", "-p", "-o", str(theirs), str(plain)], ["correct horse", "correct horse"])
-    back = work / "back.bin"
-    subprocess.check_call([tool, "decrypt", "-", "correct horse", str(theirs), str(back)])
-    if back.read_bytes() != plain.read_bytes():
-        print("this repository did not decrypt the file age wrote", file=sys.stderr)
-        return 1
+    phrase = "correct horse"
+    with tempfile.TemporaryDirectory(prefix="askept-age-interop-") as name:
+        work = pathlib.Path(name)
+        plain = work / "plain.bin"
+        plain.write_bytes(bytes(range(256)) * 512 + b"the boiler manual")
+        ours = work / "ours.age"
+        subprocess.run([tool, "encrypt", "18", str(plain), str(ours)], input=phrase + "\n", text=True, check=True)
+        opened = work / "opened.bin"
+        run_pty(["age", "-d", "-o", str(opened), str(ours)], [phrase])
+        if opened.read_bytes() != plain.read_bytes():
+            print("age did not decrypt the file this repository wrote", file=sys.stderr)
+            return 1
+        theirs = work / "theirs.age"
+        run_pty(["age", "-p", "-o", str(theirs), str(plain)], [phrase, phrase])
+        back = work / "back.bin"
+        subprocess.run([tool, "decrypt", "-", str(theirs), str(back)], input=phrase + "\n", text=True, check=True)
+        if back.read_bytes() != plain.read_bytes():
+            print("this repository did not decrypt the file age wrote", file=sys.stderr)
+            return 1
     print("age-interop-ok")
     return 0
 

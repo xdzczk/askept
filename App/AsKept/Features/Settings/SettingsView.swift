@@ -51,6 +51,10 @@ struct SettingsView: View {
                         Text("This device has not made a copy of the open record yet.")
                     }
                     Toggle("Encrypt this copy", isOn: $encryptCopy)
+                        .onChange(of: encryptCopy) { _, _ in
+                            passphrase = ""
+                            confirm = ""
+                        }
                     if encryptCopy {
                         SecureField("Passphrase", text: $passphrase)
                         SecureField("Confirm passphrase", text: $confirm)
@@ -145,10 +149,13 @@ struct SettingsView: View {
                 return
             }
         }
+        let submitted = encryptCopy ? passphrase : nil
+        passphrase = ""
+        confirm = ""
         preparing = true
         defer { preparing = false }
         do {
-            let file = try await library.exportSelected(passphrase: encryptCopy ? passphrase : nil)
+            let file = try await library.exportSelected(passphrase: submitted)
             #if os(macOS)
             if try await CopySavePanel.save(file) {
                 ExportLog.remember(file.recordID, at: environment.clock.now())

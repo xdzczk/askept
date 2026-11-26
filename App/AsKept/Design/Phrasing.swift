@@ -16,6 +16,8 @@ enum Phrasing {
                 return "A passphrase is required."
             case .workFactor:
                 return "This file asks for more work than this version will spend on a passphrase."
+            case .keyDerivation:
+                return "AsKept could not get enough memory to process this passphrase. Try again when more memory is available."
             case .header, .truncated:
                 return "This file is damaged and was not opened."
             case .passphrase:
@@ -87,6 +89,7 @@ enum FormError: Error, Equatable {
     case date
     case cost
     case lead
+    case attachmentFile
 
     var message: String {
         switch self {
@@ -106,6 +109,8 @@ enum FormError: Error, Equatable {
             "The cost is a whole number of minor units, such as cents."
         case .lead:
             "The lead has to be zero or more, and no longer than the early window."
+        case .attachmentFile:
+            "Choose a regular file to attach."
         }
     }
 }

@@ -12,6 +12,7 @@ private typealias AgeSHA256 = Crypto.SHA256
 public enum AgeError: Error, Equatable {
     case emptyPassphrase
     case workFactor
+    case keyDerivation
     case header
     case passphrase
     case truncated
@@ -29,11 +30,12 @@ public enum AgeFile {
     private static let chunkSize = 64 * 1024
     private static let tagSize = 16
     private static let kdfLock = NSLock()
+    static let kdfMemoryLimit = 257 * 1024 * 1024
 
     public static func isEncrypted(_ data: Data) -> Bool { data.starts(with: version) }
 
     public static func isEncrypted(at url: URL) throws -> Bool {
-        let input = try FileHandle(forReadingFrom: url)
+        let input = try openInput(url)
         defer { input.closeFile() }
         return isEncrypted(try read(input, count: version.count))
     }
@@ -161,16 +163,24 @@ public enum AgeFile {
         }
     }
 
-    private static func wrappingKey(passphrase: String, salt: Data, workFactor: Int) throws -> SymmetricKey {
+    static func wrappingKey(
+        passphrase: String, salt: Data, workFactor: Int, memoryLimit: Int = kdfMemoryLimit
+    ) throws -> SymmetricKey {
         guard (minimumWorkFactor...maximumWorkFactor).contains(workFactor) else { throw AgeError.workFactor }
+        guard !passphrase.isEmpty else { throw AgeError.emptyPassphrase }
         guard salt.count == 16 else { throw AgeError.header }
         let labeledSalt = Data("age-encryption.org/v1/scrypt".utf8) + salt
         // Serialize derivations so concurrent callers cannot multiply the memory budget.
         return try kdfLock.withLock {
-            try KDF.Scrypt.deriveKey(
-                from: Data(passphrase.utf8), salt: labeledSalt, outputByteCount: 32,
-                rounds: 1 << workFactor, blockSize: 8, parallelism: 1, maxMemory: 257 * 1024 * 1024
-            )
+            do {
+                return try KDF.Scrypt.deriveKey(
+                    from: Data(passphrase.utf8), salt: labeledSalt, outputByteCount: 32,
+                    rounds: 1 << workFactor, blockSize: 8, parallelism: 1, maxMemory: memoryLimit
+                )
+            } catch {
+                // Swift Crypto throws when scrypt cannot allocate or fit its scratch memory.
+                throw AgeError.keyDerivation
+            }
         }
     }
 
@@ -229,22 +239,28 @@ public enum AgeFile {
         to destination: URL,
         _ operation: ((Int) throws -> Data, (Data) throws -> Void) throws -> Void
     ) throws {
-        let input = try FileHandle(forReadingFrom: source)
-        defer { input.closeFile() }
-        let directory = destination.deletingLastPathComponent().appendingPathComponent(".age-\(UUID())", isDirectory: true)
-        let files = FileManager.default
-        try files.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        defer { do { try files.removeItem(at: directory) } catch {} }
-        let temporary = directory.appendingPathComponent("output")
-        try Data().write(to: temporary)
+        let input = try openInput(source)
+        defer { try? input.close() }
+        let workspace = try ArchiveWorkspace(near: destination, prefix: ".age-")
+        let temporary = workspace.url.appendingPathComponent("output")
+        try Data().write(to: temporary, options: .withoutOverwriting)
         let output = try FileHandle(forWritingTo: temporary)
         do {
             try operation({ try read(input, count: $0) }, { try output.write(contentsOf: $0) })
+            try output.synchronize()
             try output.close()
+            try input.close()
         } catch {
-            output.closeFile()
+            try? output.close()
             throw error
         }
-        try files.moveItem(at: temporary, to: destination)
+        try workspace.publishOutput(to: destination)
+    }
+
+    private static func openInput(_ url: URL) throws -> FileHandle {
+        guard url.isFileURL, try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+            throw ArchiveError.unexpectedEntry
+        }
+        return try FileHandle(forReadingFrom: url)
     }
 }
