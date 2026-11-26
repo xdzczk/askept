@@ -9,14 +9,20 @@ final class PropertyScreenModel {
     private let store: RecordStore
     private let identifiers: IdentifierSource
     private let clock: any Clock
+    private let didWrite: @MainActor () async -> Void
+    var canEdit: Bool { store.mode == .editable }
+    var isHeld: Bool { store.mode == .held }
+    private var maintenance: RecordMaintenance? { snapshot.flatMap(store.maintenance(for:)) }
     private(set) var snapshot: RecordSnapshot?
     private(set) var errorMessage: String?
     private var observation: Task<Void, Never>?
 
-    init(store: RecordStore, identifiers: IdentifierSource, clock: any Clock) {
+    init(store: RecordStore, identifiers: IdentifierSource, clock: any Clock,
+         didWrite: @escaping @MainActor () async -> Void = {}) {
         self.store = store
         self.identifiers = identifiers
         self.clock = clock
+        self.didWrite = didWrite
     }
 
     func load() async {
@@ -297,21 +303,23 @@ final class PropertyScreenModel {
         try await write { try $0.logMaintenance(ruleID: ruleID, draft: draft, id: id, now: now) }
     }
 
-    func skip(ruleID: EntityID, today: CivilDate) async throws {
-        guard let snapshot, let rule = snapshot.maintenanceRules.first(where: { $0.id == ruleID }) else {
-            throw StoreError.notFound
-        }
-        guard let pending = MaintenancePreview.status(rule: rule, snapshot: snapshot, today: today).pending else {
-            throw StoreError.skipNotAvailable
-        }
+    func skip(ruleID: EntityID, today: CivilDate, expected: SkipPreview? = nil) async throws {
         let now = clock.now()
         let id = identifiers.next()
-        try await write { try $0.skipOccurrence(ruleID: ruleID, on: pending.opens, note: nil, id: id, now: now) }
+        try await write { try $0.skipOccurrence(ruleID: ruleID, on: today, note: nil, id: id, now: now, expected: expected) }
     }
 
     func ruleStatus(_ rule: MaintenanceRule) -> RuleStatus? {
-        guard let snapshot, let today = today() else { return nil }
-        return MaintenancePreview.status(rule: rule, snapshot: snapshot, today: today)
+        guard let today = today() else { return nil }
+        return try? maintenance?.status(rule.id, today: today)
+    }
+
+    func skipPreview(ruleID: EntityID, on date: CivilDate) -> SkipPreview? {
+        try? maintenance?.previewSkipping(ruleID, on: date)
+    }
+
+    func logPreview(ruleID: EntityID, on date: PartialDate, today: CivilDate) -> CivilDate? {
+        try? maintenance?.previewLogging(ruleID, on: date, today: today)
     }
 
     func search(_ text: String) async -> [SearchHit] {
@@ -340,9 +348,9 @@ final class PropertyScreenModel {
     }
 
     func summaryForToday() async -> NowSummary? {
+        if isHeld { return .held() }
         guard let today = today() else { return nil }
-        let store = store
-        return try? await Task.detached { try store.nowSummary(today: today) }.value
+        return maintenance?.summary(today: today)
     }
 
     private func reload() async {
@@ -363,6 +371,7 @@ final class PropertyScreenModel {
             }.value
             snapshot = updated
             errorMessage = nil
+            await didWrite()
         } catch {
             errorMessage = Phrasing.message(for: error)
             throw error

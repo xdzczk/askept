@@ -57,7 +57,10 @@ import Testing
     #expect(original.isDisjoint(with: cloned))
     #expect(cloned.isDisjoint(with: Set(identifiers(again))))
     #expect(Set(clone.attachments.map(\.sha256)) == Set(snapshot.attachments.map(\.sha256)))
-    #expect(clone.events.map(\.title) == snapshot.events.map(\.title))
+    #expect(cloned.count == original.count)
+    let encoded = String(decoding: RecordJSONProbe.encode(clone), as: UTF8.self)
+    #expect(original.allSatisfy { !encoded.contains($0.rawValue) })
+    #expect(try IdentifierRemap.clone(clone, newIdentifiers: Array(original)) == snapshot)
 }
 
 @Test func aNewerMajorVersionIsRefused() throws {
@@ -121,8 +124,13 @@ private func identifiers(_ snapshot: RecordSnapshot) -> [EntityID] {
     ids += snapshot.spaces.map(\.id)
     ids += snapshot.systems.map(\.id)
     ids += snapshot.components.map(\.id)
+    ids += snapshot.components.flatMap(\.specs).map(\.id)
+    ids += snapshot.contacts.map(\.id)
+    ids += snapshot.maintenanceRules.map(\.id)
     ids += snapshot.events.map(\.id)
+    ids += snapshot.warranties.map(\.id)
     ids += snapshot.attachments.map(\.id)
+    ids += snapshot.attachments.flatMap(\.links).map(\.id)
     return ids
 }
 

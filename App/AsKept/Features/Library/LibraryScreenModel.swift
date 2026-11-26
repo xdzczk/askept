@@ -11,11 +11,51 @@ final class LibraryScreenModel {
     private let environment: AppEnvironment
     private(set) var records: [RecordSummary] = []
     var selectedID: EntityID?
-    var passphrasePrompt: PassphrasePrompt?
+    private(set) var restoreStep: RestoreStep?
+    private(set) var restoreError: String?
+    private(set) var restoreNotice: String?
+    private(set) var restoring = false
+    private(set) var selectionRevision = 0
+    private var started = false
     private(set) var errorMessage: String?
 
     init(environment: AppEnvironment) {
         self.environment = environment
+    }
+
+    func start() async {
+        guard !started else { return }
+        started = true
+        let library = environment.library
+        let now = environment.clock.now()
+        do {
+            let failures = try await Task.detached {
+                var failures = 0
+                for local in try library.records() where local.mode == .held {
+                    do {
+                        let store = try library.open(local.id)
+                        guard let documents = try store.heldDocuments() else { continue }
+                        let snapshot = try store.snapshot()
+                        var blobs: [String: Data] = [:]
+                        for hash in Set(snapshot.attachments.map(\.sha256)) {
+                            blobs[hash] = try BlobStore.read(recordDirectory: store.directory, sha256: hash)
+                        }
+                        let archive = AsKeptArchive.reexport(manifest: documents.manifest, record: documents.record, blobs: blobs)
+                        let incoming = try AsKeptArchive.read(archive)
+                        guard incoming.fullyUnderstood else { continue }
+                        try Self.install(incoming, in: library, destination: .replace(local), snapshot: incoming.snapshot, now: now)
+                    } catch {
+                        failures += 1
+                    }
+                }
+                return failures
+            }.value
+            if failures != 0 {
+                restoreNotice = "AsKept could not rebuild a held record. It can still be viewed and exported."
+            }
+        } catch { reportRestoreError(error) }
+        await reload()
+        await environment.refreshReminders()
     }
 
     func reload() async {
@@ -79,6 +119,7 @@ final class LibraryScreenModel {
         let library = environment.library
         do {
             try await Task.detached { try library.delete(id) }.value
+            await environment.reminders.cancel(recordID: id)
             if selectedID == id { selectedID = nil }
             await reload()
         } catch {
@@ -96,42 +137,94 @@ final class LibraryScreenModel {
         return try await Task.detached { try library.open(selectedID) }.value
     }
 
-    /// A copy. An age-wrapped file needs a passphrase, which is not stored. Keeping both clones every identifier; a file this version does not fully understand cannot be cloned.
-    func restore(data: Data, keepBoth: Bool, passphrase: String? = nil) async throws -> EntityID? {
-        let plain: Data
-        if AgeFile.isEncrypted(data) {
-            guard let passphrase, passphrase.isEmpty == false else {
-                passphrasePrompt = PassphrasePrompt(data: data, keepBoth: keepBoth)
-                return nil
+    func beginRestore(_ url: URL) async {
+        guard !restoring, restoreStep == nil else { return }
+        restoring = true
+        restoreError = nil
+        restoreNotice = nil
+        defer { restoring = false }
+        do {
+            let data = try await Task.detached {
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                return try Data(contentsOf: url)
+            }.value
+            if AgeFile.isEncrypted(data) {
+                restoreStep = .passphrase(data)
+            } else {
+                try await inspectRestore(data)
             }
-            plain = try AgeFile.decrypt(data, passphrase: passphrase)
-        } else {
-            plain = data
-        }
-        let read = try AsKeptArchive.read(plain)
-        let exists = records.contains { $0.id == read.recordID }
-        if exists && keepBoth {
-            guard read.fullyUnderstood else { throw StoreError.held }
-            let identifiers = environment.identifiers.take(IdentifierRemap.count(in: read.snapshot))
-            let clone = try IdentifierRemap.clone(read.snapshot, newIdentifiers: identifiers)
-            return try await importRecord(clone, blobs: read.blobs, heldRecord: nil, heldManifest: nil)
-        }
-        if exists {
-            try await delete(read.recordID)
-        }
-        let heldRecord = read.fullyUnderstood ? nil : read.recordJSON
-        let heldManifest = read.fullyUnderstood ? nil : read.manifestJSON
-        return try await importRecord(read.snapshot, blobs: read.blobs, heldRecord: heldRecord, heldManifest: heldManifest)
+        } catch { reportRestoreError(error) }
     }
 
     func finishRestore(passphrase: String) async {
-        guard let prompt = passphrasePrompt else { return }
+        guard !restoring, case .passphrase(let data) = restoreStep else { return }
+        restoring = true
+        restoreError = nil
+        defer { restoring = false }
         do {
-            _ = try await restore(data: prompt.data, keepBoth: prompt.keepBoth, passphrase: passphrase)
-            passphrasePrompt = nil
-            errorMessage = nil
+            try await inspectRestore(data, passphrase: passphrase)
         } catch {
-            errorMessage = Phrasing.message(for: error)
+            if (error as? AgeError) != .passphrase { restoreStep = nil }
+            reportRestoreError(error)
+        }
+    }
+
+    func resolveRestore(_ choice: RestoreChoice) async {
+        guard !restoring, case .collision(let collision) = restoreStep else { return }
+        if choice == .cancel {
+            cancelRestore()
+            return
+        }
+        restoring = true
+        defer { restoring = false }
+        do {
+            switch choice {
+            case .replace:
+                guard collision.canReplace else { throw StoreError.recordChanged }
+                try await importRecord(collision.incoming, destination: .replace(collision.local))
+            case .keepBoth:
+                guard collision.canKeepBoth else { throw StoreError.held }
+                let incoming = collision.incoming
+                let ids = environment.identifiers.take(IdentifierRemap.count(in: incoming.snapshot))
+                let clone = try IdentifierRemap.clone(incoming.snapshot, newIdentifiers: ids)
+                try await importRecord(incoming, destination: .newRecord, clone: clone)
+            case .cancel:
+                break
+            }
+        } catch {
+            restoreStep = nil
+            reportRestoreError(error)
+        }
+    }
+
+    func cancelRestore() {
+        guard !restoring else { return }
+        restoreStep = nil
+        restoreError = nil
+    }
+
+    func clearRestoreMessage() {
+        restoreError = nil
+        restoreNotice = nil
+    }
+
+    func reportRestoreError(_ error: Error) {
+        restoreError = Phrasing.message(for: error)
+    }
+
+    private func inspectRestore(_ data: Data, passphrase: String? = nil) async throws {
+        let library = environment.library
+        let (incoming, local) = try await Task.detached {
+            let plain = try passphrase.map { try AgeFile.decrypt(data, passphrase: $0) } ?? data
+            let incoming = try AsKeptArchive.read(plain)
+            return (incoming, try library.summary(incoming.recordID))
+        }.value
+        if let local {
+            restoreStep = .collision(RestoreCollision(incoming: incoming, local: local))
+        } else {
+            restoreStep = nil
+            try await importRecord(incoming, destination: .newRecord)
         }
     }
 
@@ -166,30 +259,40 @@ final class LibraryScreenModel {
     }
 
     private func importRecord(
-        _ snapshot: RecordSnapshot,
-        blobs: [String: Data],
-        heldRecord: Data?,
-        heldManifest: Data?
-    ) async throws -> EntityID {
+        _ incoming: ArchiveRead,
+        destination: RecordImportDestination,
+        clone: RecordSnapshot? = nil
+    ) async throws {
         let library = environment.library
         let now = environment.clock.now()
-        let id = snapshot.property.id
-        _ = try await Task.detached {
-            let store = try library.create(snapshot.property)
-            try store.importSnapshot(snapshot)
-            for (hash, bytes) in blobs {
-                _ = try BlobStore.ingest(recordDirectory: store.directory, bytes: bytes, now: now)
-            }
-            if let heldRecord, let heldManifest {
-                let held = store.directory.appendingPathComponent("held", isDirectory: true)
-                try FileManager.default.createDirectory(at: held, withIntermediateDirectories: true)
-                try heldRecord.write(to: held.appendingPathComponent("record.json"))
-                try heldManifest.write(to: held.appendingPathComponent("manifest.json"))
-            }
+        let snapshot = clone ?? incoming.snapshot
+        try await Task.detached {
+            try Self.install(incoming, in: library, destination: destination, snapshot: snapshot, now: now)
         }.value
+        if !incoming.fullyUnderstood {
+            await environment.reminders.cancel(recordID: snapshot.property.id)
+        }
+        restoreStep = nil
         await reload()
-        selectedID = id
-        return id
+        selectedID = snapshot.property.id
+        selectionRevision += 1
+        if incoming.fullyUnderstood {
+            await environment.refreshReminders()
+        } else {
+            restoreNotice = "This record is held read-only. This device will give no maintenance guidance or reminders for it until AsKept is updated."
+        }
+    }
+
+    private nonisolated static func install(
+        _ incoming: ArchiveRead, in library: RecordLibrary, destination: RecordImportDestination,
+        snapshot: RecordSnapshot, now: Instant
+    ) throws {
+        let held = incoming.fullyUnderstood ? nil : HeldDocuments(record: incoming.recordJSON, manifest: incoming.manifestJSON)
+        try library.install(snapshot, destination: destination, held: held) { directory in
+            for bytes in incoming.blobs.values {
+                _ = try BlobStore.ingest(recordDirectory: directory, bytes: bytes, now: now)
+            }
+        }
     }
 
     var selectedNeedsNewerApp: Bool {

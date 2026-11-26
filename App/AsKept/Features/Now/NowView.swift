@@ -7,9 +7,6 @@ struct NowView: View {
     let needsNewerApp: Bool
     @State private var summary: NowSummary?
     @State private var today: CivilDate?
-    @AppStorage("remindersEnabled") private var remindersEnabled = true
-    @AppStorage("reminderHour") private var reminderHour = 9
-    @AppStorage("reminderMinute") private var reminderMinute = 0
 
     var body: some View {
         Group {
@@ -19,6 +16,14 @@ struct NowView: View {
                     systemImage: "arrow.down.doc",
                     description: Text("This version will not open it, change it, or give maintenance guidance for it. The file is left as it is.")
                 )
+            } else if property?.isHeld == true {
+                List {
+                    Text(NowSummary.heldNotice)
+                        .accessibilityIdentifier("heldMaintenanceNotice")
+                    if let today = property?.today(), let reminder = copyReminder(today: today) {
+                        Text(reminder).foregroundStyle(.secondary)
+                    }
+                }
             } else if let summary, let today {
                 list(summary, today: today)
             } else if property?.snapshot == nil {
@@ -34,15 +39,10 @@ struct NowView: View {
         .navigationTitle("Now")
         .task(id: refreshToken) {
             await reload()
-            await scheduleReminders()
         }
     }
 
-    private var refreshToken: String {
-        let stamp = property?.snapshot?.property.updatedAt.isoText ?? ""
-        let events = property?.snapshot?.events.count ?? 0
-        return "\(stamp)#\(events)#\(needsNewerApp)"
-    }
+    private var refreshToken: RecordSnapshot? { property?.snapshot }
 
     @ViewBuilder
     private func list(_ summary: NowSummary, today: CivilDate) -> some View {
@@ -51,9 +51,7 @@ struct NowView: View {
                 Text("Today at the property is \(today.isoText).")
                     .foregroundStyle(.secondary)
             }
-            if summary.isHeld {
-                Text(NowSummary.heldNotice)
-            } else if summary.isAllClear {
+            if summary.isAllClear {
                 Text("All clear")
             }
             if let reminder = copyReminder(today: today) {
@@ -120,28 +118,5 @@ struct NowView: View {
         }
         today = property.today()
         summary = await property.summaryForToday()
-    }
-
-    private func scheduleReminders() async {
-        guard needsNewerApp == false,
-              let property,
-              let snapshot = property.snapshot,
-              let today = property.today() else { return }
-        let sources = snapshot.maintenanceRules.filter(\.isActive).map { rule in
-            NotificationPlan.Source(
-                recordID: snapshot.property.id,
-                ruleID: rule.id,
-                title: rule.title,
-                status: MaintenancePreview.status(rule: rule, snapshot: snapshot, today: today)
-            )
-        }
-        await SystemReminders.apply(
-            recordID: snapshot.property.id,
-            planned: NotificationPlan.plan(sources: sources),
-            enabled: remindersEnabled,
-            hour: reminderHour,
-            minute: reminderMinute,
-            zone: snapshot.property.timeZone
-        )
     }
 }

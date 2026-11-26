@@ -1,13 +1,11 @@
 import AsKeptCore
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct FirstLaunchView: View {
     let library: LibraryScreenModel
     @State private var draft = PropertyDraft()
     @State private var creating = false
-    @State private var restoring = false
-    @State private var keepBoth = false
+    let restoreCopy: () -> Void
     @State private var message: String?
 
     var body: some View {
@@ -25,9 +23,8 @@ struct FirstLaunchView: View {
                     Button("Create a property") { creating = true }
                         .accessibilityIdentifier("createProperty")
                         .buttonStyle(.borderedProminent)
-                    Button("Restore from an .askept file") { restoring = true }
+                    Button("Restore from an .askept file", action: restoreCopy)
                         .accessibilityIdentifier("restoreArchive")
-                    Toggle("Keep both if this library already has that record", isOn: $keepBoth)
                     Button("Explore the sample property") {
                         Task { await explore() }
                     }
@@ -47,27 +44,13 @@ struct FirstLaunchView: View {
                 Task { await create() }
             }
         }
-        .fileImporter(isPresented: $restoring, allowedContentTypes: [.data]) { result in
-            guard case .success(let url) = result else { return }
-            Task { await restore(url) }
-        }
+
     }
 
     private func create() async {
         do {
             _ = try await library.create(draft)
             creating = false
-        } catch {
-            message = Phrasing.message(for: error)
-        }
-    }
-
-    private func restore(_ url: URL) async {
-        let accessed = url.startAccessingSecurityScopedResource()
-        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-        do {
-            let data = try Data(contentsOf: url)
-            _ = try await library.restore(data: data, keepBoth: keepBoth)
         } catch {
             message = Phrasing.message(for: error)
         }

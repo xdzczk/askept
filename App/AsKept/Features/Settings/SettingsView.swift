@@ -7,6 +7,7 @@ struct SettingsView: View {
     let environment: AppEnvironment
     let library: LibraryScreenModel
     var timeZone: String?
+    let restoreCopy: () -> Void
     @AppStorage("remindersEnabled") private var remindersEnabled = true
     @AppStorage("reminderHour") private var reminderHour = 9
     @AppStorage("reminderMinute") private var reminderMinute = 0
@@ -19,9 +20,6 @@ struct SettingsView: View {
     @State private var showExporter = false
     @State private var exportName = "AsKept.askept"
     @State private var message: String?
-    @State private var restoring = false
-    @State private var keepBoth = false
-    @State private var restorePrompt: PassphrasePrompt?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -61,9 +59,8 @@ struct SettingsView: View {
                     }
                     .disabled(preparing || library.selectedID == nil)
                     .accessibilityIdentifier("exportCopy")
-                    Button("Restore a copy") { restoring = true }
+                    Button("Restore a copy", action: restoreCopy)
                         .accessibilityIdentifier("restoreCopy")
-                    Toggle("Keep both if this library already has that record", isOn: $keepBoth)
                     Button("Verify this record") {
                         Task { await verify() }
                     }
@@ -100,20 +97,6 @@ struct SettingsView: View {
             }
             exportData = nil
         }
-        .fileImporter(isPresented: $restoring, allowedContentTypes: [RecordDocument.contentType, .data]) { result in
-            guard case .success(let url) = result else { return }
-            Task { await restore(url) }
-        }
-        .sheet(item: $restorePrompt) { prompt in
-            PassphraseEntry(
-                title: "Open an encrypted copy",
-                detail: "A forgotten passphrase cannot be recovered. AsKept does not keep it.",
-                confirm: false,
-                message: message
-            ) { text in
-                Task { await finish(prompt, passphrase: text) }
-            }
-        }
     }
 
     private var lastCopyText: String? {
@@ -141,31 +124,6 @@ struct SettingsView: View {
             exportName = RecordDocument.filename(for: name)
             exportData = try await library.exportSelected(passphrase: encryptCopy ? passphrase : nil)
             showExporter = true
-        } catch {
-            message = Phrasing.message(for: error)
-        }
-    }
-
-    private func restore(_ url: URL) async {
-        let accessed = url.startAccessingSecurityScopedResource()
-        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-        do {
-            let data = try Data(contentsOf: url)
-            if AgeFile.isEncrypted(data) {
-                restorePrompt = PassphrasePrompt(data: data, keepBoth: keepBoth)
-                return
-            }
-            _ = try await library.restore(data: data, keepBoth: keepBoth)
-        } catch {
-            message = Phrasing.message(for: error)
-        }
-    }
-
-    private func finish(_ prompt: PassphrasePrompt, passphrase: String) async {
-        do {
-            _ = try await library.restore(data: prompt.data, keepBoth: prompt.keepBoth, passphrase: passphrase)
-            restorePrompt = nil
-            message = nil
         } catch {
             message = Phrasing.message(for: error)
         }

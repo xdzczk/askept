@@ -43,7 +43,7 @@ enum Schema {
 }
 
 enum DatabaseOpener {
-    static func open(path: String) throws -> DatabaseQueue {
+    static func open(path: String, readOnly: Bool = false) throws -> DatabaseQueue {
         if FileManager.default.fileExists(atPath: path) {
             let version = try readOnlyVersion(path: path)
             if version > Schema.currentVersion {
@@ -52,6 +52,10 @@ enum DatabaseOpener {
         }
         var configuration = Configuration()
         configuration.foreignKeysEnabled = true
+        if readOnly {
+            configuration.readonly = true
+            return try DatabaseQueue(path: path, configuration: configuration)
+        }
         configuration.prepareDatabase { database in
             try database.execute(sql: "PRAGMA journal_mode = WAL")
         }

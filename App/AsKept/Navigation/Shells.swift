@@ -211,7 +211,9 @@ struct DocumentsView: View {
                         systemImage: "doc",
                         description: Text("A file you attach is copied into this record and checked by its SHA-256.")
                     )
-                    Button("Attach a file") { importing = true }
+                    if property.canEdit {
+                        Button("Attach a file") { importing = true }
+                    }
                 }
             } else {
                 List {
@@ -223,7 +225,9 @@ struct DocumentsView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    Button("Attach a file") { importing = true }
+                    if property.canEdit {
+                        Button("Attach a file") { importing = true }
+                    }
                 }
             }
         }

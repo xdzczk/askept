@@ -3,11 +3,15 @@ import Foundation
 import GRDB
 
 enum SnapshotReader {
-    static func read(_ database: Database) throws -> RecordSnapshot {
+    static func readProperty(_ database: Database) throws -> Property {
         guard let propertyRow = try Row.fetchOne(database, sql: "SELECT * FROM property") else {
             throw StoreError.corruptRecord("property")
         }
-        let property = try property(propertyRow)
+        return try property(propertyRow)
+    }
+
+    static func read(_ database: Database) throws -> RecordSnapshot {
+        let property = try readProperty(database)
         var spaces = try Row.fetchAll(database, sql: "SELECT * FROM space").map(space)
         var systems = try Row.fetchAll(database, sql: "SELECT * FROM system").map(system)
         var components = try components(database)

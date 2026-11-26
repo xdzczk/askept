@@ -44,9 +44,11 @@ struct PropertyBrowser: View {
                     }
                 }
                 .accessibilityIdentifier("propertySwitcher")
-                Button("Edit property") {
-                    draft = draftFrom(snapshot.property)
-                    editingProperty = true
+                if property.canEdit {
+                    Button("Edit property") {
+                        draft = draftFrom(snapshot.property)
+                        editingProperty = true
+                    }
                 }
             }
             Section("Spaces") {
@@ -80,12 +82,14 @@ struct PropertyBrowser: View {
             }
         }
         .toolbar {
-            Menu("Add", systemImage: "plus") {
-                Button("Space") { name = ""; addingSpace = true }
-                Button("System") { name = ""; addingSystem = true }
-                Button("Component") { addingComponent = true }
+            if property.canEdit {
+                Menu("Add", systemImage: "plus") {
+                    Button("Space") { name = ""; addingSpace = true }
+                    Button("System") { name = ""; addingSystem = true }
+                    Button("Component") { addingComponent = true }
+                }
+                .accessibilityIdentifier("addStructure")
             }
-            .accessibilityIdentifier("addStructure")
         }
         .sheet(isPresented: $editingProperty) {
             PropertyForm(draft: $draft, title: "Property") {
@@ -205,7 +209,7 @@ struct ContainerDetail: View {
 
     var body: some View {
         List {
-            if let title {
+            if property.canEdit, let title {
                 Section {
                     Button("Rename") {
                         name = title
@@ -223,7 +227,7 @@ struct ContainerDetail: View {
                     }
                 }
             }
-            if let preview {
+            if property.canEdit, let preview {
                 Section {
                     if preview.isBlockedByChildren {
                         Text(Phrasing.message(for: StoreError.childrenBlockDeletion(count: preview.childCount)))

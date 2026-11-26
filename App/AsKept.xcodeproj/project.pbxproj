@@ -39,6 +39,8 @@
 		A5CE00000000000000000223 /* ExportCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000134 /* ExportCopy.swift */; };
 		A5CE00000000000000000224 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000135 /* PrivacyInfo.xcprivacy */; };
 		A5CE00000000000000000225 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000136 /* Localizable.xcstrings */; };
+		A5CE00000000000000000226 /* RestoreCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000139 /* RestoreCopy.swift */; };
+		A5CE00000000000000000227 /* ReminderScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000140 /* ReminderScheduler.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -91,6 +93,8 @@
 		A5CE00000000000000000136 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		A5CE00000000000000000137 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		A5CE00000000000000000138 /* AsKept.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AsKept.entitlements; sourceTree = "<group>"; };
+		A5CE00000000000000000139 /* RestoreCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestoreCopy.swift; sourceTree = "<group>"; };
+		A5CE00000000000000000140 /* ReminderScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderScheduler.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -200,6 +204,7 @@
 			isa = PBXGroup;
 			children = (
 				A5CE00000000000000000134 /* ExportCopy.swift */,
+				A5CE00000000000000000139 /* RestoreCopy.swift */,
 				A5CE00000000000000000108 /* FirstLaunchView.swift */,
 				A5CE00000000000000000107 /* LibraryScreenModel.swift */,
 				A5CE00000000000000000106 /* PropertyDraft.swift */,
@@ -247,6 +252,7 @@
 			children = (
 				A5CE00000000000000000131 /* Maintenance.swift */,
 				A5CE00000000000000000132 /* MaintenanceViews.swift */,
+				A5CE00000000000000000140 /* ReminderScheduler.swift */,
 			);
 			path = Maintenance;
 			sourceTree = "<group>";
@@ -311,7 +317,9 @@
 				A5CE00000000000000000220 /* TimelineView.swift in Sources */,
 				A5CE00000000000000000221 /* Maintenance.swift in Sources */,
 				A5CE00000000000000000222 /* MaintenanceViews.swift in Sources */,
+				A5CE00000000000000000227 /* ReminderScheduler.swift in Sources */,
 				A5CE00000000000000000223 /* ExportCopy.swift in Sources */,
+				A5CE00000000000000000226 /* RestoreCopy.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

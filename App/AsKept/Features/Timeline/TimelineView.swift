@@ -42,8 +42,10 @@ struct TimelineView: View {
                         Text(component.name).tag(SubjectChoice.component(component.id))
                     }
                 }
-                Button("Log an event") { composing = true }
-                    .accessibilityIdentifier("logEvent")
+                if property.canEdit {
+                    Button("Log an event") { composing = true }
+                        .accessibilityIdentifier("logEvent")
+                }
             }
             if years.isEmpty {
                 Section {
@@ -73,6 +75,7 @@ struct TimelineView: View {
                                         .foregroundStyle(.secondary)
                                 }
                             }
+                            .disabled(!property.canEdit)
                             .accessibilityIdentifier("timeline-\(entry.event.id.rawValue)")
                         }
                     }
@@ -127,10 +130,13 @@ struct HistorySection: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
+                        .disabled(!property.canEdit)
                     }
                 }
             }
-            Button("Log an event") { composing = true }
+            if property.canEdit {
+                Button("Log an event") { composing = true }
+            }
         }
         .sheet(isPresented: $composing) {
             EventForm(

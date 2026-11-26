@@ -3,12 +3,6 @@ import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
 
-struct PassphrasePrompt: Identifiable {
-    var id: String { "restore" }
-    var data: Data
-    var keepBoth: Bool
-}
-
 enum ExportLog {
     static func remember(_ id: EntityID, at instant: Instant, defaults: UserDefaults = .standard) {
         defaults.set(instant.isoText, forKey: key(id))

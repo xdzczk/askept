@@ -867,8 +867,8 @@ A single file is deliberate. Thirty years of a house is a few megabytes of JSON,
 
 1. Refuse entries outside the fixed layout, including any path containing `..` or an absolute path.
 2. Enforce the sizes declared in the manifest while extracting, so a small file cannot expand without bound.
-3. Extract to `staging/`, verify every hash, validate every reference inside `record.json`, build the new database in one transaction, then move the finished directory into the library atomically. A failed import leaves nothing behind.
-4. If a record with the same `record_id` already exists, ask: replace it, or keep both. "Keep both" imports the file as a clone, an independent record in which every identifier is new ("Keeping both: the clone" below). The question shows when the file was exported and when the copy on this device was last changed, and says plainly when the file is the older of the two. Import never merges two copies, and no two records in a library ever share an identifier.
+3. Extract to `staging/`, verify every hash, validate every reference inside `record.json`, build the new database in one transaction, then publish the finished directory with an exclusive rename for a new record or an atomic directory exchange for a replacement. With an exchange the previous directory stays at the staging path until cleanup. A failed rename or exchange leaves the original location intact.
+4. If a record with the same `record_id` already exists, ask the owner to replace it, keep both, or cancel. "Keep both" imports the file as a clone, an independent record in which every identifier is new ("Keeping both: the clone" below). The question shows when the file was exported and when the copy on this device was last changed, and says plainly when the file is the older of the two. Import never merges two copies, and no two records in a library ever share an identifier.
 5. Decide whether the record is fully understood ("Versioning and forward compatibility" below) before building anything. A record that is not fully understood is held read-only; it is never trimmed to fit.
 
 ### Keeping both: the clone

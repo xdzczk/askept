@@ -58,6 +58,7 @@ struct ComponentDetail: View {
                 if !rules.isEmpty {
                     Section("Maintenance") {
                         ForEach(rules) { rule in
+                            Text(rule.title)
                             if let status = property.ruleStatus(rule) {
                                 if let last = status.lastDone {
                                     Text(MaintenancePhrasing.lastDone(last))
@@ -90,20 +91,22 @@ struct ComponentDetail: View {
                     }
                 }
             }
-            Section {
-                Button("Edit") { editing = true }
-                if component.status.rawValue != Vocabulary.ComponentStatus.retired.rawValue {
-                    Button("Retire") { Task { await retire() } }
-                    Button("Replace") { replacing = true }
-                }
-                if preview.isBlockedByChildren {
-                    Text(Phrasing.message(for: StoreError.childrenBlockDeletion(count: preview.childCount)))
-                } else {
-                    Button("Delete", role: .destructive) { confirming = true }
-                }
-            } footer: {
-                if preview.ruleCount > 0 || preview.warrantyCount > 0 {
-                    Text("Deleting removes \(preview.ruleCount) rules and \(preview.warrantyCount) warranties. Retire keeps them.")
+            if property.canEdit {
+                Section {
+                    Button("Edit") { editing = true }
+                    if component.status.rawValue != Vocabulary.ComponentStatus.retired.rawValue {
+                        Button("Retire") { Task { await retire() } }
+                        Button("Replace") { replacing = true }
+                    }
+                    if preview.isBlockedByChildren {
+                        Text(Phrasing.message(for: StoreError.childrenBlockDeletion(count: preview.childCount)))
+                    } else {
+                        Button("Delete", role: .destructive) { confirming = true }
+                    }
+                } footer: {
+                    if preview.ruleCount > 0 || preview.warrantyCount > 0 {
+                        Text("Deleting removes \(preview.ruleCount) rules and \(preview.warrantyCount) warranties. Retire keeps them.")
+                    }
                 }
             }
         }
@@ -262,14 +265,20 @@ struct ContactList: View {
     var body: some View {
         Group {
             ForEach(property.contacts) { contact in
-                Button(contact.name) {
-                    draft = ContactDraft.from(contact)
-                    editing = contact.id
+                if property.canEdit {
+                    Button(contact.name) {
+                        draft = ContactDraft.from(contact)
+                        editing = contact.id
+                    }
+                } else {
+                    Text(contact.name)
                 }
             }
-            Button("Add contact") {
-                draft = ContactDraft()
-                adding = true
+            if property.canEdit {
+                Button("Add contact") {
+                    draft = ContactDraft()
+                    adding = true
+                }
             }
         }
         .sheet(isPresented: $adding) {

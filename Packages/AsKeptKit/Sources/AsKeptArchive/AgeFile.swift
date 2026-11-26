@@ -1,7 +1,13 @@
 import AsKeptCore
-import Crypto
 import CryptoExtras
 import Foundation
+#if canImport(CryptoKit)
+import CryptoKit
+private typealias AgeSHA256 = CryptoKit.SHA256
+#else
+import Crypto
+private typealias AgeSHA256 = Crypto.SHA256
+#endif
 
 public enum AgeError: Error, Equatable {
     case emptyPassphrase
@@ -84,7 +90,7 @@ public enum AgeFile {
         let wrapped = try ChaChaPoly.seal(fileKey, using: wrapKey, nonce: chunkNonce(0, final: false))
         var header = version
         header.append(Data("-> scrypt \(base64(salt)) \(workFactor)\n\(base64(wrapped.ciphertext + wrapped.tag))\n---".utf8))
-        let mac = HMAC<Crypto.SHA256>.authenticationCode(for: header, using: key(fileKey, label: "header"))
+        let mac = HMAC<AgeSHA256>.authenticationCode(for: header, using: key(fileKey, label: "header"))
         header.append(Data(" \(base64(Data(mac)))\n".utf8))
         try write(header)
         try write(nonce)
@@ -130,7 +136,7 @@ public enum AgeFile {
         catch { throw AgeError.passphrase }
 
         let prefix = versionLine + stanza + body + end.prefix(3)
-        guard HMAC<Crypto.SHA256>.isValidAuthenticationCode(mac, authenticating: prefix, using: key(fileKey, label: "header"))
+        guard HMAC<AgeSHA256>.isValidAuthenticationCode(mac, authenticating: prefix, using: key(fileKey, label: "header"))
         else { throw AgeError.header }
 
         let nonce = try read(16)
@@ -169,7 +175,7 @@ public enum AgeFile {
     }
 
     private static func key(_ fileKey: Data, salt: Data = Data(), label: String) -> SymmetricKey {
-        HKDF<Crypto.SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: fileKey),
+        HKDF<AgeSHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: fileKey),
                                      salt: salt, info: Data(label.utf8), outputByteCount: 32)
     }
 

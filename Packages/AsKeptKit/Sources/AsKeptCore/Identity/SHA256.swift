@@ -1,9 +1,15 @@
-import Crypto
 import Foundation
+#if canImport(CryptoKit)
+import CryptoKit
+private typealias PlatformSHA256 = CryptoKit.SHA256
+#else
+import Crypto
+private typealias PlatformSHA256 = Crypto.SHA256
+#endif
 
 /// The content identifier shared by the record, blob store, and archive.
 public struct SHA256 {
-    private var hasher = Crypto.SHA256()
+    private var hasher = PlatformSHA256()
 
     public init() {}
 
@@ -11,9 +17,9 @@ public struct SHA256 {
 
     public func hexDigest() -> String { Self.hexBytes(hasher.finalize()) }
 
-    public static func digest(_ data: Data) -> [UInt8] { Array(Crypto.SHA256.hash(data: data)) }
+    public static func digest(_ data: Data) -> [UInt8] { Array(PlatformSHA256.hash(data: data)) }
 
-    public static func hex(_ data: Data) -> String { hexBytes(Crypto.SHA256.hash(data: data)) }
+    public static func hex(_ data: Data) -> String { hexBytes(PlatformSHA256.hash(data: data)) }
 
     private static func hexBytes(_ bytes: some Sequence<UInt8>) -> String {
         let digits = Array("0123456789abcdef".utf8)

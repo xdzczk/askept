@@ -4,6 +4,7 @@ import Foundation
 public enum StoreError: Error, Equatable, Sendable {
     case notFound
     case recordExists
+    case recordChanged
     case newerSchema(found: Int, supported: Int)
     case missingSchema
     case corruptRecord(String)
@@ -12,6 +13,7 @@ public enum StoreError: Error, Equatable, Sendable {
     case contactBlocksDeletion
     case ruleKindMustBeWork
     case eventKindCannotResolve
+    case skipChanged
     case skipNotAvailable
     case duplicateInstall
     case held
@@ -22,19 +24,34 @@ protocol WriteCheckpoint: Sendable {
     func checkpoint(_ name: String) throws
 }
 
-public struct RecordSummary: Hashable, Sendable {
-    public var id: EntityID
-    public var name: String
-    public var updatedAt: Instant
-    /// The file is left untouched. This version will not open it.
-    public var needsNewerApp: Bool
+public enum RecordMode: Hashable, Sendable {
+    case editable
+    case held
+    case newerDatabaseSchema
+}
 
-    public init(id: EntityID, name: String, updatedAt: Instant, needsNewerApp: Bool = false) {
-        self.id = id
-        self.name = name
-        self.updatedAt = updatedAt
-        self.needsNewerApp = needsNewerApp
+public struct RecordSummary: Hashable, Sendable {
+    public let id: EntityID
+    public let name: String
+    public let updatedAt: Instant
+    public let mode: RecordMode
+
+    public var needsNewerApp: Bool { mode == .newerDatabaseSchema }
+}
+
+public struct HeldDocuments: Hashable, Sendable {
+    public let record: Data
+    public let manifest: Data
+
+    public init(record: Data, manifest: Data) {
+        self.record = record
+        self.manifest = manifest
     }
+}
+
+public enum RecordImportDestination: Sendable {
+    case newRecord
+    case replace(RecordSummary)
 }
 
 public struct MaintenanceDraft: Hashable, Sendable {

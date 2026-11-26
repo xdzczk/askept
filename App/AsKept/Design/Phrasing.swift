@@ -4,6 +4,8 @@ import AsKeptStore
 
 /// Sentences the app shows. Later milestones add maintenance phrasing here.
 enum Phrasing {
+    static let heldNotice = "This record was written by a newer version of AsKept. It can be viewed and exported here, but not changed until this app is updated."
+
     static func message(for error: Error) -> String {
         if let form = error as? FormError {
             return form.message
@@ -38,6 +40,8 @@ enum Phrasing {
         switch error {
         case .notFound:
             return "That item is no longer in the record."
+        case .recordChanged:
+            return "The local record changed. Open the copy again to review the current record before replacing it."
         case .recordExists:
             return "That record is already in the library."
         case .newerSchema:
@@ -56,12 +60,14 @@ enum Phrasing {
             return "A maintenance rule has to describe work."
         case .eventKindCannotResolve:
             return "That event cannot be linked to a rule."
+        case .skipChanged:
+            return "The rule changed. Review the new next due date before skipping."
         case .skipNotAvailable:
             return "There is no occurrence to skip."
         case .duplicateInstall:
             return "A component already has an installation event."
         case .held:
-            return "This record was written by a newer version of AsKept. It can be viewed and exported here, but not changed until this app is updated."
+            return heldNotice
         case .validation(let validation):
             return validation.description
         }

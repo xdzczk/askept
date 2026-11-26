@@ -1,3 +1,4 @@
+import AsKeptArchive
 import AsKeptCore
 import AsKeptFixtures
 @testable import AsKeptStore
@@ -17,16 +18,22 @@ import Testing
 }
 
 @Test func aHeldRecordRefusesWritesAndGivesNoMaintenanceStatus() throws {
-    let opened = try openDemo(named: "held")
-    let held = opened.store.directory.appendingPathComponent("held", isDirectory: true)
-    try FileManager.default.createDirectory(at: held, withIntermediateDirectories: true)
-    try Data("{\"property\":{}}".utf8).write(to: held.appendingPathComponent("record.json"))
-    let summary = try opened.store.nowSummary(today: DemoProperty.referenceToday)
+    let library = try TestLibrary.make("held")
+    let file = repositoryRoot().appendingPathComponent("spec/examples/forward-compat/newer-minor-held.askept")
+    let archive = try AsKeptArchive.read(Data(contentsOf: file))
+    let held = HeldDocuments(record: archive.recordJSON, manifest: archive.manifestJSON)
+    try library.install(archive.snapshot, destination: .newRecord, held: held) { directory in
+        for bytes in archive.blobs.values {
+            _ = try BlobStore.ingest(recordDirectory: directory, bytes: bytes, now: fixedNow())
+        }
+    }
+    let store = try library.open(archive.recordID)
+    let summary = try store.nowSummary(today: DemoProperty.referenceToday)
     #expect(summary.isHeld)
     #expect(summary.isAllClear == false)
     #expect(summary.needsAttention.isEmpty)
-    let rule = try #require(try opened.store.snapshot().maintenanceRules.first)
-    #expect(throws: StoreError.held) { try opened.store.ruleStatus(rule.id, today: DemoProperty.referenceToday) }
-    #expect(throws: StoreError.held) { try opened.store.deleteEvent(try #require(opened.store.snapshot().events.first).id) }
-    #expect(try opened.store.garbageCollect(now: Instant(isoText: "2026-11-01T00:00:00.000Z")!) == [])
+    let rule = try #require(try store.snapshot().maintenanceRules.first)
+    #expect(throws: StoreError.held) { try store.ruleStatus(rule.id, today: DemoProperty.referenceToday) }
+    #expect(throws: StoreError.held) { try store.deleteEvent(try #require(store.snapshot().events.first).id) }
+    #expect(try store.garbageCollect(now: Instant(isoText: "2026-11-01T00:00:00.000Z")!) == [])
 }

@@ -20,18 +20,20 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-crypto.git", exact: "5.1.2"),
     ],
     targets: [
-        .target(name: "AsKeptCore", dependencies: [.product(name: "Crypto", package: "swift-crypto")]),
+        .target(name: "AsKeptCore", dependencies: [.product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux]))]),
+        .target(name: "AsKeptFilesystem"),
         .target(
             name: "AsKeptStore",
             dependencies: [
                 "AsKeptCore",
+                "AsKeptFilesystem",
                 .product(name: "GRDB", package: "GRDB.swift"),
             ],
             resources: [.copy("Schema/schema.sql")]
         ),
         .target(name: "AsKeptArchive", dependencies: [
             "AsKeptCore",
-            .product(name: "Crypto", package: "swift-crypto"),
+            .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux])),
             .product(name: "CryptoExtras", package: "swift-crypto"),
         ]),
         .executableTarget(name: "askept-age", dependencies: ["AsKeptArchive"]),
