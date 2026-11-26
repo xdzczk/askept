@@ -4,15 +4,19 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   macos:
-    runs-on: macos-latest
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - name: Build
         run: swift build --package-path Packages/AsKeptKit
       - name: Test
-        run: swift test --package-path Packages/AsKeptKit
+        run: |
+          ASKEPT_VALIDATOR_OUTPUT="$RUNNER_TEMP/askept-archives" swift test --package-path Packages/AsKeptKit
       - name: Test with an independent zone and a non-Gregorian locale
         run: |
           if locale -a | grep -qi '^fa_IR.UTF-8$'; then
@@ -33,6 +37,11 @@ jobs:
         run: Scripts/check-copy.sh
       - name: Archive validator
         run: python3 spec/tools/validate_askept.py spec/examples/demo-townhouse.askept
+      - name: Compare validators and check JSON Schemas
+        run: |
+          python3 -m venv "$RUNNER_TEMP/askept-schema"
+          "$RUNNER_TEMP/askept-schema/bin/python" -m pip install jsonschema==4.25.1
+          "$RUNNER_TEMP/askept-schema/bin/python" Scripts/check-archive-spec.py "$RUNNER_TEMP/askept-archives"
       - name: Install age
         run: brew install age
       - name: Age interop
@@ -44,7 +53,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: System packages
-        run: apt-get update && apt-get install -y libsqlite3-dev python3
+        run: apt-get update && apt-get install -y libsqlite3-dev python3 age
       - name: Build
         run: swift build --package-path Packages/AsKeptKit
       - name: Test
@@ -59,13 +68,55 @@ jobs:
         run: Scripts/check-copy.sh
       - name: Archive validator
         run: python3 spec/tools/validate_askept.py spec/examples/demo-townhouse.askept
-      - name: Install age
-        run: |
-          apt-get update && apt-get install -y age || true
-          if ! command -v age >/dev/null; then
-            curl -fsSL -o /tmp/age.tar.gz https://github.com/FiloSottile/age/releases/download/v1.2.1/age-v1.2.1-linux-amd64.tar.gz
-            tar -C /usr/local/bin --strip-components=1 -xzf /tmp/age.tar.gz age/age
-          fi
-          age --version
       - name: Age interop
         run: python3 Scripts/check-age-interop.py
+
+  app:
+    name: App (${{ matrix.platform }})
+    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [macOS, iOS Simulator]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Choose destination
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          if [[ "$PLATFORM" == macOS ]]; then
+            destination="platform=macOS"
+          else
+            device=$(xcrun simctl list devices available --json | python3 -c '
+          import json
+          import sys
+          devices = json.load(sys.stdin)["devices"]
+          runtimes = sorted(
+              (key for key in devices if key.startswith("com.apple.CoreSimulator.SimRuntime.iOS-")),
+              key=lambda key: tuple(map(int, key.split("-")[1:])),
+              reverse=True,
+          )
+          for runtime in runtimes:
+              if int(runtime.split("-")[1]) < 26:
+                  continue
+              phones = [device for device in devices[runtime] if device["name"].startswith("iPhone")]
+              if phones:
+                  print(phones[0]["udid"])
+                  break
+          else:
+              sys.exit("No iPhone simulator with iOS 26 or newer is installed")
+          ')
+            destination="platform=iOS Simulator,id=$device"
+          fi
+          echo "ASKEPT_DESTINATION=$destination" >> "$GITHUB_ENV"
+      - name: Build app
+        run: >-
+          xcodebuild -project App/AsKept.xcodeproj -scheme AsKept
+          -destination "$ASKEPT_DESTINATION" -derivedDataPath "$RUNNER_TEMP/askept-app"
+          -disableAutomaticPackageResolution build
+      - name: App tests
+        run: >-
+          xcodebuild -project App/AsKept.xcodeproj -scheme AsKept
+          -destination "$ASKEPT_DESTINATION" -derivedDataPath "$RUNNER_TEMP/askept-app"
+          -disableAutomaticPackageResolution -parallel-testing-enabled NO
+          -only-testing:AsKeptTests test
