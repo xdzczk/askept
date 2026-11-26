@@ -418,7 +418,7 @@ func reminderRefreshIsolatesEachProperty(secondMode: String) async throws {
     let second = try IdentifierRemap.clone(first, generator: &generator)
     let library = environment.library
 
-    func install(_ snapshot: RecordSnapshot, held: HeldDocuments? = nil) throws {
+    func install(_ snapshot: RecordSnapshot, in library: RecordLibrary, held: HeldDocuments? = nil) throws {
         try library.install(snapshot, destination: .newRecord, held: held) { directory in
             for bytes in DemoProperty.blobs.values {
                 _ = try BlobStore.ingest(recordDirectory: directory, bytes: bytes, now: copyDate)
@@ -426,14 +426,18 @@ func reminderRefreshIsolatesEachProperty(secondMode: String) async throws {
         }
     }
 
-    try install(first)
+    try install(first, in: library)
     let held = secondMode == "held" ? HeldDocuments(record: Data(), manifest: Data()) : nil
     if secondMode == "unreadable" || secondMode == "wrong-property" {
         let directory = library.root.appendingPathComponent(second.property.id.rawValue)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         let database = directory.appendingPathComponent("record.sqlite")
         if secondMode == "wrong-property" {
-            let original = library.root.appendingPathComponent(first.property.id.rawValue)
+            let fixture = try RecordLibrary(root: directory.appendingPathComponent("fixture"))
+            // A held installation finalizes SQLite in rollback journal mode,
+            // so we can copy its database without needing WAL sidecar files.
+            try install(first, in: fixture, held: HeldDocuments(record: Data(), manifest: Data()))
+            let original = fixture.root.appendingPathComponent(first.property.id.rawValue)
                 .appendingPathComponent("record.sqlite")
             try FileManager.default.copyItem(at: original, to: database)
             #expect(throws: StoreError.self) { try library.summary(second.property.id) }
@@ -441,7 +445,7 @@ func reminderRefreshIsolatesEachProperty(secondMode: String) async throws {
             try Data(repeating: 42, count: 512).write(to: database)
         }
     } else {
-        try install(second, held: held)
+        try install(second, in: library, held: held)
         if secondMode == "newer" {
             // SQLite stores user_version as a big-endian word at offset 60.
             let database = library.root.appendingPathComponent(second.property.id.rawValue)
