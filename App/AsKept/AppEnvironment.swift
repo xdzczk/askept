@@ -47,6 +47,12 @@ final class AppEnvironment {
 
     private static func libraryRoot() throws -> URL {
         let arguments = ProcessInfo.processInfo.arguments
+        #if DEBUG
+        if arguments.contains("--temporary-library") {
+            return FileManager.default.temporaryDirectory
+                .appendingPathComponent("askept-test-\(UUID().uuidString)", isDirectory: true)
+        }
+        #endif
         if let flag = arguments.firstIndex(of: "--library"), arguments.indices.contains(flag + 1) {
             return URL(fileURLWithPath: arguments[flag + 1], isDirectory: true)
         }

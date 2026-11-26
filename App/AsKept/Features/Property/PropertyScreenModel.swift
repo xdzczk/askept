@@ -348,7 +348,7 @@ final class PropertyScreenModel {
         return clock.now().civilDate(inTimeZone: zone)
     }
 
-    func summaryForToday() async -> NowSummary? {
+    func summaryForToday() -> NowSummary? {
         if isHeld { return .held() }
         guard let today = today() else { return nil }
         return maintenance?.summary(today: today)

@@ -158,7 +158,7 @@ xcodebuild test \
 | --- | --- |
 | `macos` | Builds and tests the package, then tests again with `TZ=Pacific/Kiritimati` and a non-Gregorian locale. Runs the purity, network, and copy checks, validates `spec/examples/demo-townhouse.askept`, and checks an age round trip. |
 | `linux` | Package build and tests inside `swift:6.2`, with `TZ=Pacific/Kiritimati`, plus the guard scripts, archive validator, and age round trip. |
-| `app` | Builds the shared AsKept scheme and runs the app unit tests for macOS and iOS Simulator. |
+| `app` | Builds the shared AsKept scheme and runs app unit tests and a first-launch smoke test for macOS and iOS Simulator. |
 
 The macOS package job checks both JSON Schemas against golden and Swift-written archives and checks that the independent validator rejects the corruption corpus.
 

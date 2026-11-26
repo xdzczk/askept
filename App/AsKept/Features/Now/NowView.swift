@@ -5,8 +5,6 @@ import SwiftUI
 struct NowView: View {
     let property: PropertyScreenModel?
     let needsNewerApp: Bool
-    @State private var summary: NowSummary?
-    @State private var today: CivilDate?
 
     var body: some View {
         Group {
@@ -24,7 +22,7 @@ struct NowView: View {
                         Text(reminder).foregroundStyle(.secondary)
                     }
                 }
-            } else if let summary, let today {
+            } else if let property, let summary = property.summaryForToday(), let today = property.today() {
                 list(summary, today: today)
             } else if property?.snapshot == nil {
                 ContentUnavailableView("No property open", systemImage: "house")
@@ -37,12 +35,7 @@ struct NowView: View {
             }
         }
         .navigationTitle("Now")
-        .task(id: refreshToken) {
-            await reload()
-        }
     }
-
-    private var refreshToken: RecordSnapshot? { property?.snapshot }
 
     @ViewBuilder
     private func list(_ summary: NowSummary, today: CivilDate) -> some View {
@@ -108,15 +101,5 @@ struct NowView: View {
             return nil
         }
         return "This record has not been copied out for 90 days. A copy is a file you keep. It is not shared with another device."
-    }
-
-    private func reload() async {
-        guard needsNewerApp == false, let property else {
-            summary = nil
-            today = nil
-            return
-        }
-        today = property.today()
-        summary = await property.summaryForToday()
     }
 }

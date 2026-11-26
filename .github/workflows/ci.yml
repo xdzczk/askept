@@ -114,9 +114,9 @@ jobs:
           xcodebuild -project App/AsKept.xcodeproj -scheme AsKept
           -destination "$ASKEPT_DESTINATION" -derivedDataPath "$RUNNER_TEMP/askept-app"
           -disableAutomaticPackageResolution build
-      - name: App tests
+      - name: App unit and first-launch tests
         run: >-
           xcodebuild -project App/AsKept.xcodeproj -scheme AsKept
           -destination "$ASKEPT_DESTINATION" -derivedDataPath "$RUNNER_TEMP/askept-app"
           -disableAutomaticPackageResolution -parallel-testing-enabled NO
-          -only-testing:AsKeptTests test
+          -only-testing:AsKeptTests -only-testing:AsKeptUITests test
