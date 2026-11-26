@@ -20,39 +20,53 @@ final class ReminderScheduler {
         self.center = center
     }
 
+    /// Identifies only IDs in the format reserved for AsKept maintenance reminders.
+    private func reminderRecordID(for identifier: String) -> EntityID? {
+        let parts = identifier.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 4, let record = EntityID(String(parts[0])),
+              EntityID(String(parts[1])) != nil,
+              PhaseTransition.Kind(rawValue: String(parts[2])) != nil,
+              CivilDate(isoText: String(parts[3])) != nil else { return nil }
+        return record
+    }
+
     func cancel(recordID: EntityID) async {
         await serialize {
-            let prefix = recordID.rawValue + "/"
-            self.center.remove(await self.center.pendingIdentifiers().filter { $0.hasPrefix(prefix) })
+            let pending = await self.center.pendingIdentifiers()
+            self.center.remove(pending.filter { self.reminderRecordID(for: $0) == recordID })
         }
     }
 
     func refresh(library: RecordLibrary, now: Instant, enabled: Bool, hour: Int, minute: Int) async {
         await serialize {
             let center = self.center
-            let planned: [(PlannedNotification, String)]
-            do {
-                planned = try await Task.detached {
-                    guard enabled else { return [(PlannedNotification, String)]() }
-                    var sources: [NotificationPlan.Source] = []
-                    var zones: [EntityID: String] = [:]
-                    for record in try library.records() where record.mode == .editable {
-                        let store = try library.open(record.id)
-                        let next = try store.notificationSources(at: now)
-                        if !next.isEmpty {
-                            zones[record.id] = try store.snapshot().property.timeZone
-                            sources += next
-                        }
+            let planned = await Task.detached { () -> [(PlannedNotification, String)] in
+                guard enabled else { return [] }
+                let ids: [EntityID]
+                do { ids = try library.recordIDs() }
+                catch { return [] }
+
+                var sources: [NotificationPlan.Source] = []
+                var zones: [EntityID: String] = [:]
+                for id in ids {
+                    do {
+                        guard let input = try library.open(id).notificationInput(at: now) else { continue }
+                        sources += input.sources
+                        zones[id] = input.timeZone
+                    } catch {
+                        // Without a reliable reading this record contributes no new requests.
+                        // The old requests are removed below alongside any other obsolete reminders.
+                        continue
                     }
-                    return NotificationPlan.plan(sources: sources).compactMap { item in
-                        zones[item.recordID].map { (item, $0) }
-                    }
-                }.value
-            } catch {
-                return
-            }
+                }
+                return NotificationPlan.plan(sources: sources).compactMap { item in
+                    zones[item.recordID].map { (item, $0) }
+                }
+            }.value
+            // Clear stale AsKept reminders even for held, unreadable, and removed
+            // records. Other app notification identifiers are outside this format.
             let pending = await center.pendingIdentifiers()
-            center.remove(pending.filter { EntityID(String($0.prefix { $0 != "/" })) != nil && $0.contains("/") })
+            center.remove(pending.filter { self.reminderRecordID(for: $0) != nil })
             guard !planned.isEmpty, await center.requestPermission() else { return }
             let zones = Dictionary(uniqueKeysWithValues: planned.map { ($0.0.identifier, $0.1) })
             let requests = ReminderSync.requests(from: planned.map(\.0), enabled: enabled, hour: hour, minute: minute)

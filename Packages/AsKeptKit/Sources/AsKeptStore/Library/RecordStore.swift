@@ -471,11 +471,16 @@ public final class RecordStore: Sendable {
     }
 
     public func notificationSources(at instant: Instant) throws -> [NotificationPlan.Source] {
-        if isHeld { return [] }
+        try notificationInput(at: instant)?.sources ?? []
+    }
+
+    public func notificationInput(at instant: Instant) throws -> (timeZone: String, sources: [NotificationPlan.Source])? {
+        if isHeld { return nil }
         return try withConnection { queue in
             let snapshot = try queue.read(SnapshotReader.read)
-            guard let today = instant.civilDate(inTimeZone: snapshot.property.timeZone) else { return [] }
-            return RecordMaintenance(snapshot: snapshot).notificationSources(today: today)
+            let timeZone = snapshot.property.timeZone
+            guard let today = instant.civilDate(inTimeZone: timeZone) else { return nil }
+            return (timeZone, RecordMaintenance(snapshot: snapshot).notificationSources(today: today))
         }
     }
 

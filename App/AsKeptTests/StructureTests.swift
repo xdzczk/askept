@@ -288,8 +288,8 @@ private func temporaryRoot(_ name: String) throws -> URL {
     let model = LibraryScreenModel(environment: environment)
     let id = try await model.loadSample()
     let other = environment.identifiers.next()
-    let owned = id.rawValue + "/rule/due/future"
-    let unrelated = other.rawValue + "/rule/due/future"
+    let owned = staleReminder(id)
+    let unrelated = staleReminder(other)
     center.pending = [owned, unrelated]
     let source = try AsKeptArchive.read(Data(contentsOf: demoCopy(DemoProperty.make(), folder: root)))
     var object = try #require(try JSONSerialization.jsonObject(with: source.recordJSON) as? [String: Any])
@@ -373,9 +373,10 @@ func launchLiftsAnUnderstoodHoldOnlyAfterVerification(failRebuild: Bool) async t
 private final class RecordingReminderCenter: ReminderCenter {
     var pending: [String] = []
     var added: [String] = []
+    var permissionGranted = true
     func pendingIdentifiers() async -> [String] { pending }
     func remove(_ identifiers: [String]) { pending.removeAll { identifiers.contains($0) } }
-    func requestPermission() async -> Bool { true }
+    func requestPermission() async -> Bool { permissionGranted }
     func add(_ request: ReminderRequest, timeZone: String) async {
         pending.append(request.identifier)
         added.append(request.identifier)
@@ -401,4 +402,87 @@ private func sameRecord(_ lhs: RecordSnapshot, _ rhs: RecordSnapshot) throws -> 
     let left = try AsKeptArchive.export(snapshot: lhs, blobs: DemoProperty.blobs, exportedAt: copyDate)
     let right = try AsKeptArchive.export(snapshot: rhs, blobs: DemoProperty.blobs, exportedAt: copyDate)
     return try AsKeptArchive.read(left).recordJSON == AsKeptArchive.read(right).recordJSON
+}
+
+private func staleReminder(_ recordID: EntityID) -> String {
+    "\(recordID.rawValue)/\(recordID.rawValue)/due/2027-01-02"
+}
+
+@MainActor
+@Test(arguments: ["editable", "held", "unreadable", "newer"])
+func reminderRefreshIsolatesEachProperty(secondMode: String) async throws {
+    let center = RecordingReminderCenter()
+    let environment = try restoreEnvironment(root: temporaryRoot("reminder-isolation-\(secondMode)"), center: center)
+    let first = DemoProperty.make()
+    var generator = SequentialIDGenerator(start: 200_000)
+    let second = try IdentifierRemap.clone(first, generator: &generator)
+    let library = environment.library
+
+    func install(_ snapshot: RecordSnapshot, held: HeldDocuments? = nil) throws {
+        try library.install(snapshot, destination: .newRecord, held: held) { directory in
+            for bytes in DemoProperty.blobs.values {
+                _ = try BlobStore.ingest(recordDirectory: directory, bytes: bytes, now: copyDate)
+            }
+        }
+    }
+
+    try install(first)
+    let held = secondMode == "held" ? HeldDocuments(record: Data(), manifest: Data()) : nil
+    if secondMode == "unreadable" {
+        let directory = library.root.appendingPathComponent(second.property.id.rawValue)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        try Data(repeating: 42, count: 512).write(to: directory.appendingPathComponent("record.sqlite"))
+    } else {
+        try install(second, held: held)
+        if secondMode == "newer" {
+            // SQLite stores user_version as a big-endian word at offset 60.
+            let database = library.root.appendingPathComponent(second.property.id.rawValue)
+                .appendingPathComponent("record.sqlite")
+            let file = try FileHandle(forWritingTo: database)
+            try file.seek(toOffset: 60)
+            try file.write(contentsOf: Data([0, 0, 0, 99]))
+            try file.close()
+            #expect(try library.summary(second.property.id)?.mode == .newerDatabaseSchema)
+        }
+    }
+
+    let now = environment.clock.now()
+    var expected = try library.open(first.property.id).notificationSources(at: now)
+    #expect(!expected.isEmpty)
+    if secondMode == "editable" {
+        let other = try library.open(second.property.id).notificationSources(at: now)
+        #expect(!other.isEmpty)
+        expected += other
+    }
+    let expectedIdentifiers = NotificationPlan.plan(sources: expected).map(\.identifier)
+    let unrelated = "feature/\(first.property.id.rawValue)"
+    let unrelatedUUIDPrefix = "\(first.property.id.rawValue)/a-different-feature"
+    center.pending = [staleReminder(first.property.id), staleReminder(second.property.id), unrelated, unrelatedUUIDPrefix]
+
+    await environment.reminders.refresh(library: library, now: now, enabled: true, hour: 9, minute: 0)
+    #expect(center.added == expectedIdentifiers)
+    #expect(Set(center.pending) == Set(expectedIdentifiers + [unrelated, unrelatedUUIDPrefix]))
+
+    center.permissionGranted = false
+    center.added = []
+    await environment.reminders.refresh(library: library, now: now, enabled: true, hour: 9, minute: 0)
+    #expect(center.added.isEmpty)
+    #expect(Set(center.pending) == Set([unrelated, unrelatedUUIDPrefix]))
+
+    center.permissionGranted = true
+    await environment.reminders.refresh(library: library, now: now, enabled: true, hour: 9, minute: 0)
+    #expect(center.added == expectedIdentifiers)
+}
+
+@MainActor
+@Test func deletingTheLocalRecordCancelsOnlyItsReminders() async throws {
+    let center = RecordingReminderCenter()
+    let environment = try restoreEnvironment(root: temporaryRoot("delete-notification"), center: center)
+    let model = LibraryScreenModel(environment: environment)
+    let id = try await model.loadSample()
+    let another = environment.identifiers.next()
+    center.pending = [staleReminder(id), staleReminder(another), id.rawValue + "/other-feature"]
+    try await model.delete(id)
+    #expect(center.pending == [staleReminder(another), id.rawValue + "/other-feature"])
+    #expect(model.records.isEmpty && model.selectedID == nil)
 }

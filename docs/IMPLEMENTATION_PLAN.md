@@ -1108,6 +1108,8 @@ A held record produces no reminders at all (section G):
 - The refresh in step 2 excludes held records, so a missed removal cannot outlast the next time the app is opened.
 - When a hold is lifted at launch, the same launch's refresh includes the record again. No setting has to be restored.
 
+Refresh evaluates each property independently. If a record is unreadable or its evaluation fails, its pending maintenance requests are removed because their advice can no longer be verified. Healthy properties still receive their reminders. A newer database schema is also excluded, and removal only matches AsKept maintenance request identifiers.
+
 The limitations to state honestly:
 
 - A notification scheduled months ahead describes the record as it was when the app was last opened on that device.

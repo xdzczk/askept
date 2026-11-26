@@ -23,6 +23,19 @@ public final class RecordLibrary: Sendable {
         }
     }
 
+    /// Enumerates physical record directories without opening their databases.
+    public func recordIDs() throws -> [EntityID] {
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey]
+        return try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: Array(keys))
+            .compactMap { path in
+                guard let id = EntityID(path.lastPathComponent),
+                      let values = try? path.resourceValues(forKeys: keys),
+                      values.isDirectory == true, values.isSymbolicLink == false
+                else { return nil }
+                return id
+            }.sorted()
+    }
+
     public func summary(_ id: EntityID) throws -> RecordSummary? {
         try Self.openRecords.withLock { try summary(id, cache: &$0) }
     }
