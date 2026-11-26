@@ -29,6 +29,11 @@ BLOB = re.compile(r"blobs/sha256/([0-9a-f]{2})/([0-9a-f]{64})")
 VERSION = re.compile(r"(0|[1-9][0-9]{0,9})\.(0|[1-9][0-9]{0,9})")
 INSTANT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z")
 CHUNK = 64 * 1024
+EOCD = struct.Struct("<4s4H2IH")
+ZIP64_LOCATOR = struct.Struct("<4sIQI")
+ZIP64_EOCD = struct.Struct("<4sQ2H2I4Q")
+MAX_COMMENT = 0xFFFF
+CENTRAL_HEADER_SIZE = 46
 
 
 class InvalidArchive(ValueError):
@@ -75,10 +80,51 @@ def read_member(archive, entry, limit):
     return data
 
 
-def entries_of(archive, handle):
+def central_directory(handle):
+    """Return the directory offset and count after checking ZIP end records."""
+    file_size = handle.seek(0, 2)
+    tail_start = max(0, file_size - EOCD.size - MAX_COMMENT)
+    handle.seek(tail_start)
+    tail = handle.read(file_size - tail_start)
+    index = tail.rfind(b"PK\x05\x06")
+    require(index >= 0 and index + EOCD.size <= len(tail), "missing or truncated ZIP end record")
+    _, disk, directory_disk, disk_count, count, size, offset, comment_size = EOCD.unpack_from(tail, index)
+    # Reject ambiguous endings too. zipfile must read the same EOCD we checked.
+    require(index + EOCD.size + comment_size == len(tail), "invalid ZIP end comment")
+    require(disk == directory_disk == 0 and disk_count == count, "multi-disk ZIP")
+
+    directory_end = tail_start + index
+    locator_at = directory_end - ZIP64_LOCATOR.size
+    if locator_at >= 0:
+        handle.seek(locator_at)
+        locator = handle.read(ZIP64_LOCATOR.size)
+        if locator.startswith(b"PK\x06\x07"):
+            _, locator_disk, zip64_at, total_disks = ZIP64_LOCATOR.unpack(locator)
+            require(locator_disk == 0 and total_disks == 1, "multi-disk ZIP64")
+            # Use the fixed layout supported by zipfile. An extensible record
+            # could make zipfile interpret different bytes than this preflight.
+            require(zip64_at == locator_at - ZIP64_EOCD.size, "invalid ZIP64 locator offset")
+            handle.seek(zip64_at)
+            signature, length, _, _, disk, directory_disk, disk_count, count64, size64, offset64 = (
+                ZIP64_EOCD.unpack(handle.read(ZIP64_EOCD.size))
+            )
+            require(signature == b"PK\x06\x06" and length == 44, "invalid ZIP64 end record")
+            require(disk == directory_disk == 0 and disk_count == count64, "multi-disk ZIP64")
+            require(count in (count64, 0xFFFF) and size in (size64, 0xFFFFFFFF)
+                    and offset in (offset64, 0xFFFFFFFF), "inconsistent ZIP64 end record")
+            directory_end, count, size, offset = zip64_at, count64, size64, offset64
+
+    require(size <= JSON_LIMIT, "invalid ZIP central directory size")
+    require(offset + size == directory_end and count <= size // CENTRAL_HEADER_SIZE,
+            "invalid ZIP central directory bounds")
+    return offset, count
+
+
+def entries_of(archive, handle, central_offset, count):
     entries = {}
     next_offset = 0
     infos = sorted(archive.infolist(), key=lambda entry: entry.header_offset)
+    require(len(infos) == count, "incorrect ZIP directory entry count")
     for entry in infos:
         name = entry.orig_filename
         require(not name.startswith("/") and "\\" not in name and ".." not in name.split("/"), "path traversal")
@@ -100,7 +146,7 @@ def entries_of(archive, handle):
                 and handle.read(name_size) == name.encode("utf-8"), "inconsistent local ZIP header")
         next_offset += 30 + name_size + extra_size + entry.file_size
         entries[name] = entry
-    require(next_offset == archive.start_dir and FIXED <= entries.keys(), "invalid ZIP layout")
+    require(next_offset == central_offset and FIXED <= entries.keys(), "invalid ZIP layout")
     require(entries["mimetype"].header_offset == 0, "mimetype must be the first entry")
     return entries
 
@@ -201,10 +247,9 @@ def validate(path):
     with open(path, "rb") as handle:
         require(handle.read(22) != b"age-encryption.org/v1\n", "decrypt the age file before validation")
         # zipfile loads the full central directory during initialization. Bound it first.
-        end = zipfile._EndRecData(handle)
-        require(end is not None and 0 <= end[zipfile._ECD_SIZE] <= JSON_LIMIT, "invalid ZIP central directory size")
+        offset, count = central_directory(handle)
         with zipfile.ZipFile(handle) as archive:
-            entries = entries_of(archive, handle)
+            entries = entries_of(archive, handle, offset, count)
             require(read_member(archive, entries["mimetype"], len(MIME)) == MIME, "incorrect mimetype")
             read_member(archive, entries["README.txt"], README_LIMIT).decode("utf-8")
             manifest = object_json(read_member(archive, entries["manifest.json"], JSON_LIMIT))

@@ -37,6 +37,8 @@ jobs:
         run: Scripts/check-copy.sh
       - name: Archive validator
         run: python3 spec/tools/validate_askept.py spec/examples/demo-townhouse.askept
+      - name: Validator preflight tests
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s spec/tools
       - name: Compare validators and check JSON Schemas
         run: |
           python3 -m venv "$RUNNER_TEMP/askept-schema"
@@ -68,6 +70,8 @@ jobs:
         run: Scripts/check-copy.sh
       - name: Archive validator
         run: python3 spec/tools/validate_askept.py spec/examples/demo-townhouse.askept
+      - name: Validator preflight tests
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s spec/tools
       - name: Age interop
         run: python3 Scripts/check-age-interop.py
 
