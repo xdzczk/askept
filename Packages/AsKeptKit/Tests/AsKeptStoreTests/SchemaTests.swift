@@ -106,6 +106,27 @@ import Testing
     #expect(savedEvents == before.events.count)
 }
 
+@Test func backupFailurePreservesThePreviousMigrationBackup() throws {
+    let library = try TestLibrary.make("backup-retry")
+    var ids = SequentialIDGenerator(start: 1)
+    let store = try library.create(sampleProperty(&ids))
+    let database = store.directory.appendingPathComponent("record.sqlite")
+    let backupDirectory = store.directory.appendingPathComponent("backups")
+    let backup = backupDirectory.appendingPathComponent("record-before-v2.sqlite")
+    try DatabaseOpener.backup(databasePath: database.path, queue: store.queue, fromVersion: 1)
+    let original = try Data(contentsOf: backup)
+
+    var configuration = Configuration()
+    configuration.readonly = true
+    configuration.prepareDatabase { try $0.execute(sql: "PRAGMA query_only = ON") }
+    let cannotBackup = try DatabaseQueue(path: database.path, configuration: configuration)
+    #expect(throws: DatabaseError.self) {
+        try DatabaseOpener.backup(databasePath: database.path, queue: cannotBackup, fromVersion: 1)
+    }
+    #expect(try Data(contentsOf: backup) == original)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: backupDirectory.path) == [backup.lastPathComponent])
+}
+
 private func masterObjects(_ database: Database) throws -> Set<MasterObject> {
     let rows = try Row.fetchAll(
         database,
