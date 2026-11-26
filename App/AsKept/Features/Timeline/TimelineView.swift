@@ -88,10 +88,7 @@ struct TimelineView: View {
                 draft: EventDraft(currency: property.snapshot?.property.currencyCode ?? ""),
                 title: "Log an event"
             ) { draft in
-                Task {
-                    try? await property.logEvent(draft)
-                    composing = false
-                }
+                try await property.logEvent(draft)
             }
         }
         .sheet(item: $editing) { event in
@@ -144,10 +141,7 @@ struct HistorySection: View {
                 draft: EventDraft(subject: subject, currency: property.snapshot?.property.currencyCode ?? ""),
                 title: "Log an event"
             ) { draft in
-                Task {
-                    try? await property.logEvent(draft)
-                    composing = false
-                }
+                try await property.logEvent(draft)
             }
         }
         .sheet(item: $editing) { event in
@@ -159,38 +153,15 @@ struct HistorySection: View {
 private struct EventEditor: View {
     let property: PropertyScreenModel
     var event: Event
-    @Environment(\.dismiss) private var dismiss
-    @State private var message: String?
 
     var body: some View {
         EventForm(
             property: property,
             draft: EventDraft.from(event, currency: property.snapshot?.property.currencyCode ?? ""),
             title: "Edit event",
-            onDelete: {
-                Task {
-                    do {
-                        try await property.deleteEvent(event.id)
-                        dismiss()
-                    } catch {
-                        message = Phrasing.message(for: error)
-                    }
-                }
-            }
+            onDelete: { try await property.deleteEvent(event.id) }
         ) { draft in
-            Task {
-                do {
-                    try await property.updateEvent(event.id, draft: draft)
-                    dismiss()
-                } catch {
-                    message = Phrasing.message(for: error)
-                }
-            }
-        }
-        .alert("Could not save", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(message ?? "")
+            try await property.updateEvent(event.id, draft: draft)
         }
     }
 }
@@ -199,11 +170,12 @@ struct EventForm: View {
     let property: PropertyScreenModel
     @State var draft: EventDraft
     var title: String
-    var onDelete: (() -> Void)?
-    var save: (EventDraft) -> Void
+    var onDelete: (() async throws -> Void)?
+    var save: (EventDraft) async throws -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var message: String?
     @State private var confirmingDeletion = false
+    @State private var working = false
 
     var body: some View {
         NavigationStack {
@@ -252,13 +224,16 @@ struct EventForm: View {
                     Button("Delete event…", role: .destructive) { confirmingDeletion = true }
                 }
             }
+            .disabled(working)
             .navigationTitle(title)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .disabled(working)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { commit() }
+                        .disabled(working)
                         .accessibilityIdentifier("saveEvent")
                 }
             }
@@ -268,12 +243,15 @@ struct EventForm: View {
                 Text(message ?? "")
             }
             .confirmationDialog("Delete this event from the record?", isPresented: $confirmingDeletion, titleVisibility: .visible) {
-                Button("Delete Event", role: .destructive) { onDelete?() }
+                if let onDelete {
+                    Button("Delete Event", role: .destructive) { perform(onDelete) }
+                }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("This removes the event from the property history on this device.")
             }
         }
+        .interactiveDismissDisabled(working)
     }
 
     private func commit() {
@@ -281,9 +259,24 @@ struct EventForm: View {
             _ = try EventEntry.partialDate(draft)
             _ = try EventEntry.cost(draft)
             _ = try required(draft.title)
-            save(draft)
+            let submitted = draft
+            perform { try await save(submitted) }
         } catch {
             message = Phrasing.message(for: error)
+        }
+    }
+
+    private func perform(_ operation: @escaping () async throws -> Void) {
+        guard !working else { return }
+        working = true
+        Task {
+            defer { working = false }
+            do {
+                try await operation()
+                dismiss()
+            } catch {
+                message = Phrasing.message(for: error)
+            }
         }
     }
 
