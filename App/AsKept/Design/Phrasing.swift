@@ -4,6 +4,8 @@ import AsKeptStore
 
 /// Sentences the app shows. Later milestones add maintenance phrasing here.
 enum Phrasing {
+    static let heldNotice = "This record was written by a newer version of AsKept. It can be viewed and exported here, but not changed until this app is updated."
+
     static func message(for error: Error) -> String {
         if let form = error as? FormError {
             return form.message
@@ -14,6 +16,8 @@ enum Phrasing {
                 return "A passphrase is required."
             case .workFactor:
                 return "This file asks for more work than this version will spend on a passphrase."
+            case .keyDerivation:
+                return "AsKept could not get enough memory to process this passphrase. Try again when more memory is available."
             case .header, .truncated:
                 return "This file is damaged and was not opened."
             case .passphrase:
@@ -24,11 +28,15 @@ enum Phrasing {
             switch archive {
             case .newerMajor(let version):
                 return "This file is format \(version). This version of AsKept will not open it."
+            case .archiveLimit:
+                return "The copy exceeds this version’s archive metadata limits."
+            case .invalidManifest:
+                return "The copy’s manifest is invalid."
             case .wrongRecordHash, .alteredBlob, .missingBlob, .truncated:
                 return "This file is damaged and was not imported."
-            case .unreferencedBlob, .unexpectedEntry, .pathTraversal:
+            case .unreferencedBlob, .unexpectedEntry, .duplicateEntry, .pathTraversal:
                 return "This file is not an AsKept record."
-            case .duplicateIdentifier, .danglingReference:
+            case .invalidRecord, .duplicateIdentifier, .danglingReference:
                 return "This file's record does not hold together, so it was not imported."
             }
         }
@@ -38,6 +46,8 @@ enum Phrasing {
         switch error {
         case .notFound:
             return "That item is no longer in the record."
+        case .recordChanged:
+            return "The local record changed. Open the copy again to review the current record before replacing it."
         case .recordExists:
             return "That record is already in the library."
         case .newerSchema:
@@ -56,12 +66,14 @@ enum Phrasing {
             return "A maintenance rule has to describe work."
         case .eventKindCannotResolve:
             return "That event cannot be linked to a rule."
+        case .skipChanged:
+            return "The rule changed. Review the new next due date before skipping."
         case .skipNotAvailable:
             return "There is no occurrence to skip."
         case .duplicateInstall:
             return "A component already has an installation event."
         case .held:
-            return "This record was written by a newer version of AsKept. It can be viewed and exported here, but not changed until this app is updated."
+            return heldNotice
         case .validation(let validation):
             return validation.description
         }
@@ -77,6 +89,7 @@ enum FormError: Error, Equatable {
     case date
     case cost
     case lead
+    case attachmentFile
 
     var message: String {
         switch self {
@@ -96,6 +109,8 @@ enum FormError: Error, Equatable {
             "The cost is a whole number of minor units, such as cents."
         case .lead:
             "The lead has to be zero or more, and no longer than the early window."
+        case .attachmentFile:
+            "Choose a regular file to attach."
         }
     }
 }

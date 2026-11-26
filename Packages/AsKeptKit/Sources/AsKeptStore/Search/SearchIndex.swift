@@ -65,25 +65,29 @@ enum SearchIndex {
 extension RecordStore {
     public func search(_ text: String) throws -> [SearchHit] {
         guard let expression = SearchIndex.matchExpression(text) else { return [] }
-        let rows = try queue.read { database in
-            try Row.fetchAll(
-                database,
-                sql: "SELECT entity_id, kind FROM search_index WHERE search_index MATCH ? ORDER BY kind, entity_id",
-                arguments: [expression]
-            )
-        }
-        let snapshot = try snapshot()
-        return rows.compactMap { row in
-            let kind: String = row["kind"]
-            guard let id = EntityID(row["entity_id"] as String? ?? "") else { return nil }
-            return SearchHit(kind: kind, id: id, title: title(kind: kind, id: id, in: snapshot))
+        return try withConnection { queue in
+            try queue.read { database in
+                let rows = try Row.fetchAll(
+                    database,
+                    sql: "SELECT entity_id, kind FROM search_index WHERE search_index MATCH ? ORDER BY kind, entity_id",
+                    arguments: [expression]
+                )
+                let snapshot = try SnapshotReader.read(database)
+                return rows.compactMap { row in
+                    let kind: String = row["kind"]
+                    guard let id = EntityID(row["entity_id"] as String? ?? "") else { return nil }
+                    return SearchHit(kind: kind, id: id, title: title(kind: kind, id: id, in: snapshot))
+                }
+            }
         }
     }
 
     public func rebuildSearchIndex() throws {
-        let snapshot = try snapshot()
-        try queue.write { database in
-            try SearchIndex.rebuild(database, from: snapshot)
+        try requireEditable()
+        try withConnection { queue in
+            try queue.write { database in
+                try SearchIndex.rebuild(database, from: SnapshotReader.read(database))
+            }
         }
     }
 

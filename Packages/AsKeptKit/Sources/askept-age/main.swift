@@ -15,21 +15,30 @@ struct ToolRandomness: Randomness {
 
 @main
 enum AsKeptAgeTool {
-    static func main() throws {
+    static func main() {
         let arguments = Array(CommandLine.arguments.dropFirst())
-        guard arguments.count == 5, arguments[0] == "encrypt" || arguments[0] == "decrypt" else {
-            FileHandle.standardError.write(Data("usage: askept-age encrypt <work-factor> <passphrase> <input> <output>\n       askept-age decrypt - <passphrase> <input> <output>\n".utf8))
+        guard arguments.count == 4, arguments[0] == "encrypt" || arguments[0] == "decrypt" else {
+            FileHandle.standardError.write(Data("usage: askept-age encrypt <work-factor> <input> <output>\n       askept-age decrypt - <input> <output>\nRead the passphrase from standard input.\n".utf8))
             Foundation.exit(2)
         }
-        let input = try Data(contentsOf: URL(fileURLWithPath: arguments[3]))
-        let output: Data
-        if arguments[0] == "encrypt" {
-            guard let workFactor = Int(arguments[1]) else { Foundation.exit(2) }
-            var randomness = ToolRandomness()
-            output = try AgeFile.encrypt(input, passphrase: arguments[2], workFactor: workFactor, randomness: &randomness)
-        } else {
-            output = try AgeFile.decrypt(input, passphrase: arguments[2])
+        let input = URL(fileURLWithPath: arguments[2])
+        let output = URL(fileURLWithPath: arguments[3])
+        guard let passphrase = readLine(), !passphrase.isEmpty else {
+            FileHandle.standardError.write(Data("A passphrase is required.\n".utf8))
+            Foundation.exit(2)
         }
-        try output.write(to: URL(fileURLWithPath: arguments[4]))
+        do {
+            if arguments[0] == "encrypt" {
+                guard let workFactor = Int(arguments[1]) else { Foundation.exit(2) }
+                var randomness = ToolRandomness()
+                try AgeFile.encrypt(from: input, to: output, passphrase: passphrase, workFactor: workFactor,
+                                    randomness: &randomness)
+            } else {
+                try AgeFile.decrypt(from: input, to: output, passphrase: passphrase)
+            }
+        } catch {
+            FileHandle.standardError.write(Data("The age operation failed: \(error)\n".utf8))
+            Foundation.exit(1)
+        }
     }
 }

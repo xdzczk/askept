@@ -1,6 +1,6 @@
 import AsKeptCore
+import AsKeptStore
 import SwiftUI
-import UserNotifications
 
 struct RuleList: View {
     let property: PropertyScreenModel
@@ -12,6 +12,11 @@ struct RuleList: View {
             ForEach(property.snapshot?.maintenanceRules ?? []) { rule in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(rule.title)
+                    if property.isHeld {
+                        Text(rule.schedule).font(.caption)
+                        if let instructions = rule.instructions { Text(instructions) }
+                        if let contact = property.contacts.first(where: { $0.id == rule.contactID }) { Text(contact.name) }
+                    }
                     if let status = property.ruleStatus(rule) {
                         Text(line(status))
                             .font(.subheadline)
@@ -19,8 +24,12 @@ struct RuleList: View {
                     }
                 }
             }
-            Button("Add a rule") { adding = true }
-                .accessibilityIdentifier("addRule")
+            if property.canEdit {
+                Button("Add a rule") { adding = true }
+                    .accessibilityIdentifier("addRule")
+            } else {
+                Text(Phrasing.heldNotice)
+            }
         }
         .navigationTitle("Maintenance")
         .sheet(isPresented: $adding) {
@@ -135,28 +144,33 @@ struct MaintenanceActions: View {
     let property: PropertyScreenModel
     var ruleID: EntityID
     @State private var confirming = false
+    @State private var pendingSkip: SkipPreview?
     @State private var logging = false
     @State private var date = ""
     @State private var message: String?
 
     var body: some View {
-        if let snapshot = property.snapshot,
+        if property.canEdit, let snapshot = property.snapshot,
            let rule = snapshot.maintenanceRules.first(where: { $0.id == ruleID }),
            let today = property.today() {
-            let next = MaintenancePreview.afterSkipping(rule: rule, snapshot: snapshot, today: today)
             HStack {
                 Button("Log") { logging = true }
                     .accessibilityIdentifier("log-\(ruleID.rawValue)")
-                if MaintenancePreview.canSkip(rule: rule, snapshot: snapshot, today: today) {
-                    Button("Skip") { confirming = true }
+                if let preview = property.skipPreview(ruleID: ruleID, on: today) {
+                    Button("Skip") {
+                        pendingSkip = preview
+                        confirming = true
+                    }
                         .accessibilityIdentifier("skip-\(ruleID.rawValue)")
                 }
             }
             .confirmationDialog("Skip \(rule.title)?", isPresented: $confirming, titleVisibility: .visible) {
-                Button("Skip") { Task { await skip(today: today) } }
+                Button("Skip") {
+                    if let pendingSkip { Task { await skip(pendingSkip) } }
+                }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                if let next {
+                if let next = pendingSkip?.statusAfterSave.pending?.opens {
                     Text("Next due \(next.isoText). The last time it was done does not change.")
                 } else {
                     Text("This occurrence will be recorded as skipped. The last time it was done does not change.")
@@ -188,8 +202,8 @@ struct MaintenanceActions: View {
     }
 
     private func preview(rule: MaintenanceRule, today: CivilDate) -> CivilDate? {
-        guard let snapshot = property.snapshot, let occurred = PartialDate(isoText: date) else { return nil }
-        return MaintenancePreview.afterLogging(rule: rule, snapshot: snapshot, on: occurred, today: today)
+        guard let occurred = PartialDate(isoText: date) else { return nil }
+        return property.logPreview(ruleID: rule.id, on: occurred, today: today)
     }
 
     private func log(rule: MaintenanceRule, today: CivilDate) async {
@@ -205,39 +219,11 @@ struct MaintenanceActions: View {
         }
     }
 
-    private func skip(today: CivilDate) async {
+    private func skip(_ preview: SkipPreview) async {
         do {
-            try await property.skip(ruleID: ruleID, today: today)
+            try await property.skip(ruleID: ruleID, today: preview.actionDate, expected: preview)
         } catch {
             message = Phrasing.message(for: error)
-        }
-    }
-}
-
-enum SystemReminders {
-    static func apply(recordID: EntityID, planned: [PlannedNotification], enabled: Bool, hour: Int, minute: Int, zone: String) async {
-        let center = UNUserNotificationCenter.current()
-        let pending = await center.pendingNotificationRequests()
-        let prefix = recordID.rawValue + "/"
-        center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(prefix) })
-        let requests = ReminderSync.requests(from: planned, enabled: enabled, hour: hour, minute: minute)
-        guard !requests.isEmpty else { return }
-        _ = try? await center.requestAuthorization(options: [.alert, .sound])
-        let timeZone = TimeZone(identifier: zone)
-        for request in requests {
-            let content = UNMutableNotificationContent()
-            content.body = request.body
-            var components = DateComponents()
-            components.calendar = Calendar(identifier: .gregorian)
-            components.timeZone = timeZone
-            components.year = request.year
-            components.month = request.month
-            components.day = request.day
-            components.hour = request.hour
-            components.minute = request.minute
-            let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-            let notification = UNNotificationRequest(identifier: request.identifier, content: content, trigger: trigger)
-            try? await center.add(notification)
         }
     }
 }

@@ -1,3 +1,4 @@
+import AsKeptArchive
 import AsKeptCore
 import AsKeptFixtures
 import AsKeptStore
@@ -170,18 +171,19 @@ import Testing
     let today = try #require(opened.property.today())
     let smoke = try #require(snapshot.maintenanceRules.first { $0.title == "Test smoke detectors" })
     let winter = try #require(snapshot.maintenanceRules.first { $0.title == "Winterize outdoor water" })
-    let before = try #require(await opened.property.summaryForToday())
+    let before = try #require(opened.property.summaryForToday())
     #expect(before.needsAttention.contains { $0.ruleID == smoke.id })
-    let lastDone = MaintenancePreview.status(rule: winter, snapshot: snapshot, today: today).lastDone
-    let next = MaintenancePreview.afterSkipping(rule: winter, snapshot: snapshot, today: today)
+    let lastDone = opened.property.ruleStatus(winter)?.lastDone
+    let next = opened.property.skipPreview(ruleID: winter.id, on: today)?.statusAfterSave.pending?.opens
     #expect(next != nil)
     try await opened.property.logMaintenance(ruleID: smoke.id, on: .day(today), title: nil)
     try await opened.property.skip(ruleID: winter.id, today: today)
-    let after = try #require(await opened.property.summaryForToday())
+    let after = try #require(opened.property.summaryForToday())
     #expect(after.needsAttention.contains { $0.ruleID == smoke.id } == false)
     #expect(after.needsAttention.contains { $0.ruleID == winter.id } == false)
-    let winterStatus = MaintenancePreview.status(rule: winter, snapshot: try #require(opened.property.snapshot), today: today)
+    let winterStatus = try #require(opened.property.ruleStatus(winter))
     #expect(winterStatus.lastDone == lastDone)
+    #expect(winterStatus.pending?.opens == next)
     let logged = opened.property.snapshot?.events.contains { $0.ruleID == smoke.id && $0.occurredOn == .day(today) }
     #expect(logged == true)
     let skipped = opened.property.timeline().flatMap(\.months).flatMap(\.entries).contains { $0.event.kind.rawValue == "skipped" && $0.event.ruleID == winter.id }
@@ -235,4 +237,264 @@ private func temporaryRoot(_ name: String) throws -> URL {
         try FileManager.default.removeItem(at: root)
     }
     return root
+}
+
+@MainActor
+@Test func restoreRequiresAnExplicitCollisionChoice() async throws {
+    let root = try temporaryRoot("restore-collision")
+    let center = RecordingReminderCenter()
+    let environment = try restoreEnvironment(root: root, center: center)
+    let model = LibraryScreenModel(environment: environment)
+    let baseline = try await model.loadSample()
+    let original = try environment.library.open(baseline)
+    let originalSnapshot = try original.snapshot()
+    var updated = DemoProperty.make()
+    updated.property.name = "Name in copy"
+    let file = try demoCopy(updated, folder: root)
+
+    await model.beginRestore(file)
+    guard case .collision(let collision) = model.restoreStep else {
+        Issue.record("Expected an explicit collision")
+        return
+    }
+    #expect(collision.isOlder)
+    #expect(collision.incoming.exportedAt == copyDate)
+    #expect(collision.canReplace && collision.canKeepBoth)
+    #expect(try original.snapshot() == originalSnapshot)
+    await model.resolveRestore(.cancel)
+    #expect(model.restoreStep == nil)
+    #expect(try original.snapshot() == originalSnapshot)
+    #expect(try environment.library.records().count == 1)
+
+    await model.beginRestore(file)
+    await model.resolveRestore(.keepBoth)
+    let cloneID = try #require(model.selectedID)
+    #expect(cloneID != baseline)
+    #expect(try environment.library.open(cloneID).snapshot().property.name == updated.property.name)
+    #expect(try original.snapshot() == originalSnapshot)
+
+    await model.beginRestore(file)
+    await model.resolveRestore(.replace)
+    #expect(model.selectedID == baseline)
+    #expect(try environment.library.open(baseline).snapshot().property.name == updated.property.name)
+    #expect(try environment.library.records().count == 2)
+}
+
+@MainActor
+@Test func replacingWithAHeldArchiveRemovesOnlyItsOwnReminders() async throws {
+    let root = try temporaryRoot("restore-held")
+    let center = RecordingReminderCenter()
+    let environment = try restoreEnvironment(root: root, center: center)
+    let model = LibraryScreenModel(environment: environment)
+    let id = try await model.loadSample()
+    let other = environment.identifiers.next()
+    let owned = staleReminder(id)
+    let unrelated = staleReminder(other)
+    center.pending = [owned, unrelated]
+    let source = try AsKeptArchive.read(Data(contentsOf: demoCopy(DemoProperty.make(), folder: root)))
+    var object = try #require(try JSONSerialization.jsonObject(with: source.recordJSON) as? [String: Any])
+    object["future_collection"] = []
+    let record = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+    var manifest = try #require(try JSONSerialization.jsonObject(with: source.manifestJSON) as? [String: Any])
+    manifest["record"] = ["path": "record.json", "sha256": SHA256.hex(record), "bytes": record.count]
+    let file = root.appendingPathComponent("held.askept")
+    try AsKeptArchive.reexport(manifest: JSONSerialization.data(withJSONObject: manifest), record: record, blobs: source.blobs)
+        .write(to: file)
+
+    await model.beginRestore(file)
+    guard case .collision(let collision) = model.restoreStep else {
+        Issue.record("Expected an explicit collision")
+        return
+    }
+    #expect(!collision.canKeepBoth)
+    #expect(center.pending == [owned, unrelated])
+    await model.resolveRestore(.replace)
+    #expect(center.pending == [unrelated])
+    #expect(center.added.isEmpty)
+    let store = try environment.library.open(id)
+    let property = PropertyScreenModel(store: store, identifiers: environment.identifiers, clock: environment.clock)
+    await property.load()
+    #expect(!property.canEdit)
+    #expect(property.isHeld)
+    let now = try #require(property.summaryForToday())
+    #expect(now.isHeld && !now.isAllClear && now.needsAttention.isEmpty && now.comingUp.isEmpty)
+    #expect(try store.notificationSources(at: environment.clock.now()).isEmpty)
+    let exportFile = try await model.exportSelected(passphrase: nil)
+    let exported = try AsKeptArchive.read(Data(contentsOf: exportFile.url))
+    #expect(exported.recordJSON == record)
+    #expect(exported.blobs == source.blobs)
+    property.stop()
+}
+
+@MainActor
+@Test(arguments: [false, true])
+func launchLiftsAnUnderstoodHoldOnlyAfterVerification(failRebuild: Bool) async throws {
+    let root = try temporaryRoot("lift-\(failRebuild)")
+    let center = RecordingReminderCenter()
+    let environment = try restoreEnvironment(root: root, center: center)
+    let model = LibraryScreenModel(environment: environment)
+    let original = DemoProperty.make()
+    var retained = original
+    if failRebuild {
+        let linked = try #require(retained.events.firstIndex { $0.ruleID != nil })
+        retained.events[linked].kind = .EventKind.observation
+    }
+    let read = try AsKeptArchive.read(Data(contentsOf: demoCopy(retained, folder: root)))
+    let held = HeldDocuments(record: read.recordJSON, manifest: read.manifestJSON)
+    try environment.library.install(original, destination: .newRecord, held: held) { directory in
+        for bytes in read.blobs.values {
+            _ = try BlobStore.ingest(recordDirectory: directory, bytes: bytes, now: copyDate)
+        }
+    }
+    let before = try environment.library.open(read.recordID)
+    #expect(before.mode == .held)
+    await model.start()
+    let after = try environment.library.open(read.recordID)
+    if failRebuild {
+        #expect(after.mode == .held)
+        #expect(try after.heldDocuments() == held)
+        #expect(try after.snapshot() == before.snapshot())
+        #expect(center.added.isEmpty)
+        #expect(model.restoreNotice != nil)
+        let exported = try await model.exportSelected(passphrase: nil)
+        let roundTrip = try AsKeptArchive.read(Data(contentsOf: exported.url))
+        #expect(roundTrip.manifestJSON == held.manifest)
+        #expect(roundTrip.recordJSON == held.record)
+    } else {
+        #expect(after.mode == .editable)
+        #expect(try after.heldDocuments() == nil)
+        #expect(try sameRecord(after.snapshot(), read.snapshot))
+        #expect(model.restoreNotice == nil)
+        #expect(!center.added.isEmpty)
+    }
+}
+
+@MainActor
+private final class RecordingReminderCenter: ReminderCenter {
+    var pending: [String] = []
+    var added: [String] = []
+    var permissionGranted = true
+    func pendingIdentifiers() async -> [String] { pending }
+    func remove(_ identifiers: [String]) { pending.removeAll { identifiers.contains($0) } }
+    func requestPermission() async -> Bool { permissionGranted }
+    func add(_ request: ReminderRequest, timeZone: String) async {
+        pending.append(request.identifier)
+        added.append(request.identifier)
+    }
+}
+
+@MainActor
+private func restoreEnvironment(root: URL, center: RecordingReminderCenter) throws -> AppEnvironment {
+    AppEnvironment(library: try RecordLibrary(root: root), clock: FixedClock(Instant(isoText: "2026-11-01T10:00:00.000Z")!),
+                   identifiers: SequentialIDGenerator(start: 1_000_000), allowsSampleInSettings: true,
+                   reminders: ReminderScheduler(center: center))
+}
+
+private let copyDate = Instant(isoText: "2026-01-01T00:00:00.000Z")!
+
+private func demoCopy(_ snapshot: RecordSnapshot, folder: URL) throws -> URL {
+    let file = folder.appendingPathComponent("copy.askept")
+    try AsKeptArchive.export(snapshot: snapshot, blobs: DemoProperty.blobs, exportedAt: copyDate).write(to: file)
+    return file
+}
+
+private func sameRecord(_ lhs: RecordSnapshot, _ rhs: RecordSnapshot) throws -> Bool {
+    let left = try AsKeptArchive.export(snapshot: lhs, blobs: DemoProperty.blobs, exportedAt: copyDate)
+    let right = try AsKeptArchive.export(snapshot: rhs, blobs: DemoProperty.blobs, exportedAt: copyDate)
+    return try AsKeptArchive.read(left).recordJSON == AsKeptArchive.read(right).recordJSON
+}
+
+private func staleReminder(_ recordID: EntityID) -> String {
+    "\(recordID.rawValue)/\(recordID.rawValue)/due/2027-01-02"
+}
+
+@MainActor
+@Test(arguments: ["editable", "held", "unreadable", "newer", "wrong-property"])
+func reminderRefreshIsolatesEachProperty(secondMode: String) async throws {
+    let center = RecordingReminderCenter()
+    let environment = try restoreEnvironment(root: temporaryRoot("reminder-isolation-\(secondMode)"), center: center)
+    let first = DemoProperty.make()
+    var generator = SequentialIDGenerator(start: 200_000)
+    let second = try IdentifierRemap.clone(first, generator: &generator)
+    let library = environment.library
+
+    func install(_ snapshot: RecordSnapshot, in library: RecordLibrary, held: HeldDocuments? = nil) throws {
+        try library.install(snapshot, destination: .newRecord, held: held) { directory in
+            for bytes in DemoProperty.blobs.values {
+                _ = try BlobStore.ingest(recordDirectory: directory, bytes: bytes, now: copyDate)
+            }
+        }
+    }
+
+    try install(first, in: library)
+    let held = secondMode == "held" ? HeldDocuments(record: Data(), manifest: Data()) : nil
+    if secondMode == "unreadable" || secondMode == "wrong-property" {
+        let directory = library.root.appendingPathComponent(second.property.id.rawValue)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        let database = directory.appendingPathComponent("record.sqlite")
+        if secondMode == "wrong-property" {
+            let fixture = try RecordLibrary(root: directory.appendingPathComponent("fixture"))
+            // A held installation finalizes SQLite in rollback journal mode,
+            // so we can copy its database without needing WAL sidecar files.
+            try install(first, in: fixture, held: HeldDocuments(record: Data(), manifest: Data()))
+            let original = fixture.root.appendingPathComponent(first.property.id.rawValue)
+                .appendingPathComponent("record.sqlite")
+            try FileManager.default.copyItem(at: original, to: database)
+            #expect(throws: StoreError.self) { try library.summary(second.property.id) }
+        } else {
+            try Data(repeating: 42, count: 512).write(to: database)
+        }
+    } else {
+        try install(second, in: library, held: held)
+        if secondMode == "newer" {
+            // SQLite stores user_version as a big-endian word at offset 60.
+            let database = library.root.appendingPathComponent(second.property.id.rawValue)
+                .appendingPathComponent("record.sqlite")
+            let file = try FileHandle(forWritingTo: database)
+            try file.seek(toOffset: 60)
+            try file.write(contentsOf: Data([0, 0, 0, 99]))
+            try file.close()
+            #expect(try library.summary(second.property.id)?.mode == .newerDatabaseSchema)
+        }
+    }
+
+    let now = environment.clock.now()
+    var expected = try library.open(first.property.id).notificationSources(at: now)
+    #expect(!expected.isEmpty)
+    if secondMode == "editable" {
+        let other = try library.open(second.property.id).notificationSources(at: now)
+        #expect(!other.isEmpty)
+        expected += other
+    }
+    let expectedIdentifiers = NotificationPlan.plan(sources: expected).map(\.identifier)
+    let unrelated = "feature/\(first.property.id.rawValue)"
+    let unrelatedUUIDPrefix = "\(first.property.id.rawValue)/a-different-feature"
+    center.pending = [staleReminder(first.property.id), staleReminder(second.property.id), unrelated, unrelatedUUIDPrefix]
+
+    await environment.reminders.refresh(library: library, now: now, enabled: true, hour: 9, minute: 0)
+    #expect(center.added == expectedIdentifiers)
+    #expect(Set(center.pending) == Set(expectedIdentifiers + [unrelated, unrelatedUUIDPrefix]))
+
+    center.permissionGranted = false
+    center.added = []
+    await environment.reminders.refresh(library: library, now: now, enabled: true, hour: 9, minute: 0)
+    #expect(center.added.isEmpty)
+    #expect(Set(center.pending) == Set([unrelated, unrelatedUUIDPrefix]))
+
+    center.permissionGranted = true
+    await environment.reminders.refresh(library: library, now: now, enabled: true, hour: 9, minute: 0)
+    #expect(center.added == expectedIdentifiers)
+}
+
+@MainActor
+@Test func deletingTheLocalRecordCancelsOnlyItsReminders() async throws {
+    let center = RecordingReminderCenter()
+    let environment = try restoreEnvironment(root: temporaryRoot("delete-notification"), center: center)
+    let model = LibraryScreenModel(environment: environment)
+    let id = try await model.loadSample()
+    let another = environment.identifiers.next()
+    center.pending = [staleReminder(id), staleReminder(another), id.rawValue + "/other-feature"]
+    try await model.delete(id)
+    #expect(center.pending == [staleReminder(another), id.rawValue + "/other-feature"])
+    #expect(model.records.isEmpty && model.selectedID == nil)
 }

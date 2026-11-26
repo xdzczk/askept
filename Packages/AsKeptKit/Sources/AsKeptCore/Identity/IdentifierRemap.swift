@@ -1,6 +1,7 @@
 import Foundation
 
 public enum CloneError: Error, Equatable {
+    case invalidIdentifiers
     case unmappedReference(EntityID)
 }
 
@@ -21,7 +22,11 @@ public enum IdentifierRemap {
 
     public static func clone(_ snapshot: RecordSnapshot, newIdentifiers: [EntityID]) throws -> RecordSnapshot {
         let existing = identifiers(in: snapshot).sorted()
-        guard newIdentifiers.count == existing.count else { throw CloneError.unmappedReference(snapshot.property.id) }
+        let oldIDs = Set(existing)
+        let newIDs = Set(newIdentifiers)
+        guard newIdentifiers.count == existing.count, oldIDs.count == existing.count,
+              newIDs.count == existing.count, oldIDs.isDisjoint(with: newIDs)
+        else { throw CloneError.invalidIdentifiers }
         let mapping = Dictionary(uniqueKeysWithValues: zip(existing, newIdentifiers.sorted()))
         func map(_ id: EntityID) throws -> EntityID {
             guard let mapped = mapping[id] else { throw CloneError.unmappedReference(id) }

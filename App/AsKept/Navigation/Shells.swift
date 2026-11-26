@@ -211,7 +211,9 @@ struct DocumentsView: View {
                         systemImage: "doc",
                         description: Text("A file you attach is copied into this record and checked by its SHA-256.")
                     )
-                    Button("Attach a file") { importing = true }
+                    if property.canEdit {
+                        Button("Attach a file") { importing = true }
+                    }
                 }
             } else {
                 List {
@@ -223,7 +225,9 @@ struct DocumentsView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    Button("Attach a file") { importing = true }
+                    if property.canEdit {
+                        Button("Attach a file") { importing = true }
+                    }
                 }
             }
         }
@@ -233,8 +237,10 @@ struct DocumentsView: View {
                 let accessed = url.startAccessingSecurityScopedResource()
                 defer { if accessed { url.stopAccessingSecurityScopedResource() } }
                 do {
-                    let data = try Data(contentsOf: url)
-                    try await property.attach(bytes: data, filename: url.lastPathComponent, title: url.deletingPathExtension().lastPathComponent)
+                    guard url.isFileURL, try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                        throw FormError.attachmentFile
+                    }
+                    try await property.attach(from: url, filename: url.lastPathComponent, title: url.deletingPathExtension().lastPathComponent)
                 } catch {
                     message = Phrasing.message(for: error)
                 }

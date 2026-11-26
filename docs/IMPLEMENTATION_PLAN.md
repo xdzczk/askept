@@ -1,6 +1,6 @@
 # AsKept — Implementation Plan
 
-Status: architecture approved; revised after review. No application code exists yet.
+Status: approved architecture with implementation updates. See the README for milestone progress.
 Date: 14 November 2026.
 
 Repository at the time of writing: an Unlicense `LICENSE`, a one-line `README.md`, one commit on `main`, remote `github.com/xdzczk/askept`. Everything below is greenfield.
@@ -9,8 +9,8 @@ Facts checked while writing (so the executing agent does not need to re-verify t
 
 - Local toolchain: Xcode 27.2, Swift 6.4.2, system SQLite 3.54.
 - GRDB 7.12.0 (released 1 November 2026, MIT) requires Swift 6.1+, enables FTS5 by default, and uses the system SQLite. Its Linux support is contributor-maintained and untested upstream. Using SQLCipher with Swift Package Manager requires forking GRDB.
-- ZIPFoundation 0.9.20 (MIT) is still pre-1.0 and its last release was September 2025.
-- swift-crypto 5.1.1 (Apache-2.0) provides scrypt in `CryptoExtras`. An open issue (#489, October 2026) reports that it traps on some invalid parameters.
+- V1 uses miniz 3.1.1 (MIT) for streaming ZIP64 reads and writes. The released C source is vendored so the same ZIP implementation builds on iOS, macOS, and Linux. It exposes physical entry offsets, local header validation, and streaming CRC verification required by section G.
+- Swift Crypto 5.1.2 (Apache-2.0) provides ChaChaPoly, SHA-256, HMAC and HKDF through `Crypto`, and scrypt through `CryptoExtras`. Version 5.1.2 fixes upstream enforcement of the scrypt memory limit. This dependency raises the package toolchain minimum to Swift 6.2.
 - The age v1 file format specifies a passphrase mode: scrypt key wrapping, then ChaCha20-Poly1305 over 64 KiB chunks.
 - Open-Meteo's free API is for non-commercial use only, and its server logs may hold coordinates for 90 days.
 - On the system SQLite, `STRICT` tables, the exclusive-subject `CHECK` used below, and FTS5 with `unicode61 remove_diacritics 2` (a search for `pinki` finds `Piņķi`) behave as this plan assumes. The byte order of stored partial-date text equals the timeline sort key defined in section D.
@@ -87,9 +87,9 @@ One local Swift package, `Packages/AsKeptKit`, with four library targets, plus a
 
 | Module | Responsibility | May import |
 | --- | --- | --- |
-| `AsKeptCore` | Domain types, civil-date arithmetic, identifiers, validation, the maintenance engine, the notification planner, the in-memory `RecordSnapshot`. Pure functions and value types. | Foundation only |
+| `AsKeptCore` | Domain types, civil-date arithmetic, identifiers, validation, the maintenance engine, the notification planner, the in-memory `RecordSnapshot`. Pure functions and value types. | Foundation, Swift Crypto for content hashes |
 | `AsKeptStore` | SQLite schema and migrations, record library (one directory per property), read queries, the write API, search index, blob store. | `AsKeptCore`, GRDB |
-| `AsKeptArchive` | `.askept` reading and writing: manifest, `record.json` codec and version upgrades, ZIP container, verification, import hardening. Later: age encryption. | `AsKeptCore`, ZIPFoundation |
+| `AsKeptArchive` | `.askept` reading and writing: manifest, `record.json` codec and version upgrades, ZIP container, verification, import hardening. Binary age encryption. | `AsKeptCore`, miniz, Swift Crypto |
 | `AsKeptFixtures` | The demo property, built from Core types with fixed identifiers and dates. | `AsKeptCore` |
 | `AsKept` (app target) | SwiftUI views, navigation, view models, file and photo pickers, Quick Look, notifications adapter, phrasing and localisation. | all of the above; never GRDB |
 
@@ -165,7 +165,7 @@ Licensing split, in three parts:
 
 | What | Licence | Where it is stated |
 | --- | --- | --- |
-| Source code, including `spec/tools/` | The Unlicense | Root `LICENSE` |
+| AsKept source code, including `spec/tools/` | The Unlicense | Root `LICENSE` |
 | The As-Kept Record Specification: text, JSON Schemas, test vectors, example archives | CC0 1.0 | `spec/LICENSE` |
 | The AsKept name, logo, application icon, official artwork, and other brand assets | Not licensed; all rights reserved | `Branding/LICENSE` and `TRADEMARKS.md` |
 
@@ -832,7 +832,7 @@ My-Home.askept
 └── blobs/sha256/ab/abcdef…  original bytes, stored uncompressed
 ```
 
-Rules: ZIP64 when needed; no ZIP-level encryption; no symbolic links; no entries other than those above.
+Rules: ZIP64 when needed; stored entries throughout; no ZIP-level encryption, data descriptors, symbolic links, or entries other than those above. Writers populate local headers and readers verify them against the central directory. See the format specification for the reader’s metadata limits.
 
 ### Manifest
 
@@ -867,8 +867,8 @@ A single file is deliberate. Thirty years of a house is a few megabytes of JSON,
 
 1. Refuse entries outside the fixed layout, including any path containing `..` or an absolute path.
 2. Enforce the sizes declared in the manifest while extracting, so a small file cannot expand without bound.
-3. Extract to `staging/`, verify every hash, validate every reference inside `record.json`, build the new database in one transaction, then move the finished directory into the library atomically. A failed import leaves nothing behind.
-4. If a record with the same `record_id` already exists, ask: replace it, or keep both. "Keep both" imports the file as a clone, an independent record in which every identifier is new ("Keeping both: the clone" below). The question shows when the file was exported and when the copy on this device was last changed, and says plainly when the file is the older of the two. Import never merges two copies, and no two records in a library ever share an identifier.
+3. Extract to `staging/`, verify every hash, validate every reference inside `record.json`, build the new database in one transaction, then publish the finished directory with an exclusive rename for a new record or an atomic directory exchange for a replacement. With an exchange the previous directory stays at the staging path until cleanup. A failed rename or exchange leaves the original location intact. The installer holds a shared advisory lock on the library directory until staging cleanup completes. Startup cleanup takes an exclusive lock without waiting and removes only physical directories with reserved names (`.import-<UUID>` and `.deleted-<UUID>`) that are at least 24 hours old. Before an exchange, the staged path holds the incoming copy. After an exchange, it holds the superseded copy. The UUID-named path holds the live record at every point.
+4. If a record with the same `record_id` already exists, ask the owner to replace it, keep both, or cancel. "Keep both" imports the file as a clone, an independent record in which every identifier is new ("Keeping both: the clone" below). The question shows when the file was exported and when the copy on this device was last changed, and says plainly when the file is the older of the two. Import never merges two copies, and no two records in a library ever share an identifier.
 5. Decide whether the record is fully understood ("Versioning and forward compatibility" below) before building anything. A record that is not fully understood is held read-only; it is never trimmed to fit.
 
 ### Keeping both: the clone
@@ -936,7 +936,7 @@ The test is mechanical: decode `record.json`, encode it again, and compare the t
 - `held/record.json` and `held/manifest.json` keep the two documents byte for byte as received. Blobs go into the blob store as usual. The database is built from the part this version understands and is opened read-only.
 - Reading works from the understood part: the property's identity, its systems, spaces, and components, documents and attachments, the timeline, search over the stored fields, and direct inspection of any of them. A standing line says: "This record was written by a newer version of AsKept. It can be viewed and exported here, but not changed until this app is updated."
 - Maintenance guidance is withheld, as set out under "Maintenance guidance for a held record" below. The record produces no reminders and no maintenance status.
-- Every write method of the store refuses, and the UI offers no editing. Blob garbage collection does not run.
+- Every write method of the store refuses, and the UI offers no editing. Blob garbage collection does not run. The owner can explicitly delete the entire local directory in any record mode, including a newer database schema. Deletion renames the directory out of the library before reclaiming its files, without opening unopened databases, and cancels that record’s reminders.
 - Export writes the retained `record.json` and manifest unchanged, with the blobs. What leaves the device is what arrived.
 - Updating the app lifts the hold. At launch, a version that fully understands the retained document rebuilds the database from it through the ordinary import path, verifies the result, and removes `held/`. The record is then editable.
 
@@ -1104,9 +1104,11 @@ A held record produces no reminders at all (section G):
 
 - The planner is given the statuses of editable records only. A held record has no statuses to give.
 - Each request identifier begins with the identifier of the record it belongs to.
-- When an import leaves a record held, the app removes that record's pending requests by that prefix before the import is reported as finished. It does not wait for the next foreground refresh.
+- When an import leaves a record held, the app removes that record's pending maintenance requests before the import is reported as finished. It matches the record identifier within the maintenance request format.
 - The refresh in step 2 excludes held records, so a missed removal cannot outlast the next time the app is opened.
 - When a hold is lifted at launch, the same launch's refresh includes the record again. No setting has to be restored.
+
+Refresh evaluates each property independently. If a record is unreadable or its evaluation fails, its pending maintenance requests are removed because their advice can no longer be verified. Healthy properties still receive their reminders. A newer database schema is also excluded, and removal only matches AsKept maintenance request identifiers.
 
 The limitations to state honestly:
 
@@ -1433,8 +1435,8 @@ On decision 9: this is about wording, not scope. Before sync, the Mac and the iP
 ### Risks
 
 1. **Schedule semantics may surprise in practice.** The acceptance-period rule is deterministic and cannot skip a cycle, but the early-window preset is a judgement that has not met real habits. If it is wrong, it is wrong in the visible direction: an item stays due until the window is widened or the occurrence is skipped. The completion-anchored rule has one known surprise of its own: a completion backfilled in front of an existing skip makes that skip count against the new dates (section E). Mitigation: the value is stored on each rule, so changing the preset later affects only new rules; the Log Maintenance screen shows the resulting date before saving; and the spec stays in draft until after M10's real use.
-2. **ZIPFoundation is pre-1.0 and releases slowly.** Mitigation: it is used behind one small internal interface and only for a narrow subset of ZIP; replacing it with a few hundred lines of our own reader and writer is feasible.
-3. **scrypt for M11.** Using swift-crypto adds a large dependency and has an open parameter-validation bug; a small vetted implementation is the alternative. Decide at M11, and in either case validate the work factor before use.
+2. **ZIP64 handling.** The miniz source is pinned and accessed through a small wrapper. Tests cover ordinary ZIP, the 16-bit entry count limit, and synthetic directory metadata above 4 GiB. The reader bounds the central directory before parsing untrusted metadata.
+3. **scrypt resources.** Swift Crypto 5.1.2 provides the maintained implementation. AsKept produces work factor 18 and reads factors 1 through 18. With age’s fixed `r = 8` and `p = 1`, factor 18 needs 256 MiB for the main allocation and matches the reference CLI default. The importer validates the factor before deriving the key and sets a 257 MiB KDF budget. It runs one derivation at a time. A file using a higher factor must be decrypted on a machine with enough memory before it can be imported.
 4. **SwiftUI on the Mac.** Dense lists and multi-column layouts sometimes need AppKit interop. Accept targeted bridging; do not let it change the architecture.
 5. **Scope pressure.** The most likely way this project fails is by starting sync, weather, or import intelligence before M8 is done. Export and restore is the feature that makes it safe to depend on the rest.
 6. **Notification horizon.** A user who opens the app less than once in several months may exhaust the scheduled set. Acceptable for V1; background refresh can top it up later.

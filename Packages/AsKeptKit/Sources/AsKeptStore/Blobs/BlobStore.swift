@@ -28,25 +28,54 @@ public enum BlobStore {
     /// Writes the bytes into `blobs/` before any database row exists.
     /// The same bytes are stored once. `now` is the file's age for garbage collection.
     public static func ingest(recordDirectory: URL, bytes: Data, now: Instant) throws -> StoredBlob {
-        let hash = SHA256.hex(bytes)
-        let destination = location(recordDirectory: recordDirectory, sha256: hash)
-        if FileManager.default.fileExists(atPath: destination.path) {
-            return StoredBlob(sha256: hash, byteSize: Int64(bytes.count))
+        try ingest(recordDirectory: recordDirectory, now: now) { temporary in
+            try bytes.write(to: temporary, options: .withoutOverwriting)
+            return StoredBlob(sha256: SHA256.hex(bytes), byteSize: Int64(bytes.count))
         }
+    }
+
+    public static func ingest(recordDirectory: URL, source: URL, now: Instant) throws -> StoredBlob {
+        try ingest(recordDirectory: recordDirectory, now: now) { temporary in
+            try Data().write(to: temporary, options: .withoutOverwriting)
+            let output = try FileHandle(forWritingTo: temporary)
+            defer { output.closeFile() }
+            let blob = try digest(source) { try output.write(contentsOf: $0) }
+            try output.synchronize()
+            return blob
+        }
+    }
+
+    private static func ingest(
+        recordDirectory: URL, now: Instant, stage: (URL) throws -> StoredBlob
+    ) throws -> StoredBlob {
+        let files = FileManager.default
         let staging = recordDirectory.appendingPathComponent("staging", isDirectory: true)
-        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-        let temporary = staging.appendingPathComponent(hash)
-        try bytes.write(to: temporary, options: .atomic)
-        let stagedHash = SHA256.hex(try Data(contentsOf: temporary))
-        guard stagedHash == hash else { throw StoreError.corruptRecord("Staged bytes changed while hashing.") }
-        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if FileManager.default.fileExists(atPath: destination.path) == false {
-            try FileManager.default.moveItem(at: temporary, to: destination)
+        try files.createDirectory(at: staging, withIntermediateDirectories: true)
+        let temporary = staging.appendingPathComponent(UUID().uuidString)
+        defer { do { try files.removeItem(at: temporary) } catch {} }
+        let blob = try stage(temporary)
+        let destination = location(recordDirectory: recordDirectory, sha256: blob.sha256)
+        try files.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if files.fileExists(atPath: destination.path) {
+            guard try digest(destination) == blob else { throw StoreError.corruptRecord("A stored blob did not verify.") }
         } else {
-            try? FileManager.default.removeItem(at: temporary)
+            try stamp(temporary, now: now)
+            try files.moveItem(at: temporary, to: destination)
         }
-        try stamp(destination, now: now)
-        return StoredBlob(sha256: hash, byteSize: Int64(bytes.count))
+        return blob
+    }
+
+    private static func digest(_ source: URL, consume: (Data) throws -> Void = { _ in }) throws -> StoredBlob {
+        let input = try FileHandle(forReadingFrom: source)
+        defer { input.closeFile() }
+        var hash = SHA256()
+        var count: Int64 = 0
+        while let chunk = try input.read(upToCount: 64 * 1024), !chunk.isEmpty {
+            count += Int64(chunk.count)
+            hash.update(chunk)
+            try consume(chunk)
+        }
+        return StoredBlob(sha256: hash.hexDigest(), byteSize: count)
     }
 
     public static func read(recordDirectory: URL, sha256: String) throws -> Data {
@@ -89,7 +118,7 @@ public enum BlobStore {
         var titles: [String] = []
         for attachment in attachments {
             let url = location(recordDirectory: recordDirectory, sha256: attachment.sha256)
-            guard let data = try? Data(contentsOf: url), SHA256.hex(data) == attachment.sha256, Int64(data.count) == attachment.byteSize else {
+            guard let blob = try? digest(url), blob.sha256 == attachment.sha256, blob.byteSize == attachment.byteSize else {
                 titles.append(attachment.title ?? attachment.filename)
                 continue
             }

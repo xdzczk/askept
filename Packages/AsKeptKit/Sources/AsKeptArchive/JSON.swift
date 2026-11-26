@@ -10,6 +10,12 @@ enum JSONText {
         render(normalize(value), indent: 0) + "\n"
     }
 
+    static func parseUTF8(_ data: Data) throws -> Any {
+        guard !data.starts(with: [0xEF, 0xBB, 0xBF]), !data.contains(0),
+              String(data: data, encoding: .utf8) != nil else { throw ArchiveError.invalidRecord }
+        return try JSONSerialization.jsonObject(with: data)
+    }
+
     static func equal(_ lhs: Data, _ rhs: Data) -> Bool {
         guard let left = try? JSONSerialization.jsonObject(with: lhs),
               let right = try? JSONSerialization.jsonObject(with: rhs) else {

@@ -1,7 +1,7 @@
 # AsKept
 
 [![CI](https://github.com/xdzczk/askept/actions/workflows/ci.yml/badge.svg)](https://github.com/xdzczk/askept/actions/workflows/ci.yml)
-[![Swift 6.1](https://img.shields.io/badge/swift-6.1-F05138?logo=swift&logoColor=white)](https://swift.org)
+[![Swift 6.2](https://img.shields.io/badge/swift-6.2-F05138?logo=swift&logoColor=white)](https://swift.org)
 [![iOS 26](https://img.shields.io/badge/iOS-26-000000?logo=apple&logoColor=white)](https://developer.apple.com/ios/)
 [![macOS 26](https://img.shields.io/badge/macOS-26-000000?logo=apple&logoColor=white)](https://developer.apple.com/macos/)
 
@@ -30,7 +30,7 @@ The record lives on the device where it was created. AsKept has no account and d
 | --- | --- |
 | App | iPhone and Mac, SwiftUI |
 | App deployment | iOS 26.0 and macOS 26.0 |
-| Package | `Packages/AsKeptKit`, Swift tools 6.1, language mode Swift 6 |
+| Package | `Packages/AsKeptKit`, Swift tools 6.2, language mode Swift 6 |
 | Package platforms | macOS 15 and iOS 18 |
 | Store | One SQLite database per property, through GRDB |
 | Copy | `.askept` ZIP, optionally wrapped in an age passphrase file |
@@ -51,11 +51,15 @@ On iPhone the sections are tabs. On Mac they are a sidebar.
 
 Settings holds reminders for this device, a sample property, and export and restore of a copy. An unencrypted copy says that anyone with the file can read it. An encrypted copy uses an age v1 passphrase. The passphrase is not stored, and a forgotten passphrase cannot be recovered.
 
-A file this version does not fully understand is held. It can be read, and it is not edited.
+A copy with unfamiliar structure opens read-only and retains the original documents and blobs for re-export. A held record gives no maintenance guidance or reminders. When an updated reader understands the copy, it rebuilds the editable record on launch.
 
 ## Status
 
-The record can be created, maintained, searched, and copied. Two weeks of use on a real house, and a TestFlight build, are still to be done by hand.
+The record can be created, maintained, searched, and copied. The exchange format is still a draft.
+
+- **M7 Documents is partial.** Files can be attached and verified. Photos, camera, drag and drop, paste, metadata editing, linking an existing document from the UI, Quick Look, and thumbnails remain open.
+- **M8 Portable copies and M11 encrypted copies** have automated coverage for staged restore, held recovery, ZIP64, and interoperability. Physical-device checks, including iPhone-to-Mac restore and work-factor-18 memory pressure, are pending. See the [real-device validation checklist](docs/REAL_DEVICE_VALIDATION.md).
+- **M10 release hardening is open.** Two weeks of real use, a TestFlight build, and remaining accessibility and localisation work are required by the plan.
 
 The bundle identifier and the document type in `App/Config/Base.xcconfig` are provisional. They are not a domain chosen for the project. Replace them in `App/Config/Local.xcconfig` before a file leaves this machine.
 
@@ -88,7 +92,7 @@ Decisions are in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) and 
 | UI | SwiftUI |
 | Language | Swift 6 |
 | Persistence | SQLite through GRDB 7.12.0 |
-| Copy | Uncompressed ZIP, optional age v1 passphrase wrapper |
+| Copy | Stored ZIP64 through miniz, optional age v1 passphrase wrapper through Swift Crypto |
 | Modules | Swift Package Manager |
 | Tests | Swift Testing for the package; XCTest for the app |
 
@@ -148,12 +152,15 @@ xcodebuild test \
 
 ## CI
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request. It does not build the Xcode app.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request.
 
 | Job | What it does |
 | --- | --- |
 | `macos` | Builds and tests the package, then tests again with `TZ=Pacific/Kiritimati` and a non-Gregorian locale. Runs the purity, network, and copy checks, validates `spec/examples/demo-townhouse.askept`, and checks an age round trip. |
-| `linux` | The same package tests inside `swift:6.2`, with `TZ=Pacific/Kiritimati`, plus the same checks and the age round trip. |
+| `linux` | Package build and tests inside `swift:6.2`, with `TZ=Pacific/Kiritimati`, plus the guard scripts, archive validator, and age round trip. |
+| `app` | Builds the shared AsKept scheme and runs app unit tests and a first-launch smoke test for macOS and iOS Simulator. |
+
+The macOS package job checks both JSON Schemas against golden and Swift-written archives and checks that the independent validator rejects the corruption corpus.
 
 ## Documentation
 
@@ -176,7 +183,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Three different terms apply, and they are not interchangeable.
 
-- **Code** in this repository, including `spec/tools/`, is under the Unlicense. See the root [LICENSE](LICENSE).
+- **AsKept code**, including `spec/tools/`, is under the Unlicense. Vendored miniz source retains its own licence. See [LICENSE](LICENSE) and [miniz LICENSE](Packages/AsKeptKit/Sources/Miniz/LICENSE).
 - **The As-Kept Record Specification** — the text, schemas, test vectors, and example archives under `spec/` — is published under CC0 1.0. See [spec/LICENSE](spec/LICENSE).
 - **The AsKept name, logo, application icon, and other brand assets** are covered by neither. They are all rights reserved. See [Branding/LICENSE](Branding/LICENSE) and [TRADEMARKS.md](TRADEMARKS.md).
 

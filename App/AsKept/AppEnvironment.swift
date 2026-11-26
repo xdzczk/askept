@@ -10,6 +10,7 @@ final class AppEnvironment {
     let library: RecordLibrary
     let clock: any Clock
     let identifiers: IdentifierSource
+    let reminders: ReminderScheduler
     /// The sample property is available from Settings in every build, including release.
     let allowsSampleInSettings: Bool
 
@@ -17,12 +18,21 @@ final class AppEnvironment {
         library: RecordLibrary,
         clock: any Clock,
         identifiers: any IDGenerator,
-        allowsSampleInSettings: Bool
+        allowsSampleInSettings: Bool,
+        reminders: ReminderScheduler = ReminderScheduler()
     ) {
         self.library = library
         self.clock = clock
         self.identifiers = IdentifierSource(identifiers)
+        self.reminders = reminders
         self.allowsSampleInSettings = allowsSampleInSettings
+    }
+
+    func refreshReminders(defaults: UserDefaults = .standard) async {
+        let enabled = defaults.object(forKey: "remindersEnabled") as? Bool ?? true
+        let hour = defaults.object(forKey: "reminderHour") as? Int ?? 9
+        let minute = defaults.integer(forKey: "reminderMinute")
+        await reminders.refresh(library: library, now: clock.now(), enabled: enabled, hour: hour, minute: minute)
     }
 
     static func live() throws -> AppEnvironment {
@@ -37,6 +47,12 @@ final class AppEnvironment {
 
     private static func libraryRoot() throws -> URL {
         let arguments = ProcessInfo.processInfo.arguments
+        #if DEBUG
+        if arguments.contains("--temporary-library") {
+            return FileManager.default.temporaryDirectory
+                .appendingPathComponent("askept-test-\(UUID().uuidString)", isDirectory: true)
+        }
+        #endif
         if let flag = arguments.firstIndex(of: "--library"), arguments.indices.contains(flag + 1) {
             return URL(fileURLWithPath: arguments[flag + 1], isDirectory: true)
         }

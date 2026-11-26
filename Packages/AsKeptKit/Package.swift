@@ -1,4 +1,4 @@
-// swift-tools-version: 6.1
+// swift-tools-version: 6.2
 
 import PackageDescription
 
@@ -17,18 +17,28 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.0"),
+        .package(url: "https://github.com/apple/swift-crypto.git", exact: "5.1.2"),
     ],
     targets: [
-        .target(name: "AsKeptCore"),
+        .target(name: "AsKeptCore", dependencies: [.product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux]))]),
+        .target(name: "AsKeptFilesystem"),
+        .target(name: "Miniz", exclude: ["LICENSE", "UPSTREAM.md"], cSettings: [.define("MINIZ_NO_ZLIB_COMPATIBLE_NAMES")]),
         .target(
             name: "AsKeptStore",
             dependencies: [
                 "AsKeptCore",
+                "AsKeptFilesystem",
                 .product(name: "GRDB", package: "GRDB.swift"),
             ],
             resources: [.copy("Schema/schema.sql")]
         ),
-        .target(name: "AsKeptArchive", dependencies: ["AsKeptCore"]),
+        .target(name: "AsKeptArchive", dependencies: [
+            "AsKeptCore",
+            "AsKeptFilesystem",
+            "Miniz",
+            .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux])),
+            .product(name: "CryptoExtras", package: "swift-crypto"),
+        ]),
         .executableTarget(name: "askept-age", dependencies: ["AsKeptArchive"]),
         .target(name: "AsKeptFixtures", dependencies: ["AsKeptCore"]),
         .testTarget(name: "AsKeptCoreTests", dependencies: ["AsKeptCore"]),

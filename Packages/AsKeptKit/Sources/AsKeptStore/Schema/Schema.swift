@@ -43,7 +43,7 @@ enum Schema {
 }
 
 enum DatabaseOpener {
-    static func open(path: String) throws -> DatabaseQueue {
+    static func open(path: String, readOnly: Bool = false) throws -> DatabaseQueue {
         if FileManager.default.fileExists(atPath: path) {
             let version = try readOnlyVersion(path: path)
             if version > Schema.currentVersion {
@@ -52,6 +52,10 @@ enum DatabaseOpener {
         }
         var configuration = Configuration()
         configuration.foreignKeysEnabled = true
+        if readOnly {
+            configuration.readonly = true
+            return try DatabaseQueue(path: path, configuration: configuration)
+        }
         configuration.prepareDatabase { database in
             try database.execute(sql: "PRAGMA journal_mode = WAL")
         }
@@ -94,16 +98,27 @@ enum DatabaseOpener {
         return try queue.read(userVersion)
     }
 
-    private static func backup(databasePath: String, queue: DatabaseQueue, fromVersion: Int) throws {
+    static func backup(databasePath: String, queue: DatabaseQueue, fromVersion: Int) throws {
+        let files = FileManager.default
         let directory = URL(fileURLWithPath: databasePath).deletingLastPathComponent()
             .appendingPathComponent("backups", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let destination = directory.appendingPathComponent("record-before-v\(fromVersion + 1).sqlite").path
-        if FileManager.default.fileExists(atPath: destination) {
-            try FileManager.default.removeItem(atPath: destination)
-        }
+        try files.createDirectory(at: directory, withIntermediateDirectories: true)
+        let workspace = directory.appendingPathComponent(".migration-\(UUID().uuidString)", isDirectory: true)
+        try files.createDirectory(at: workspace, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { do { try files.removeItem(at: workspace) } catch { /* Preserve the original error. */ } }
+        let name = "record-before-v\(fromVersion + 1).sqlite"
+        let staged = workspace.appendingPathComponent(name)
+        let destination = directory.appendingPathComponent(name)
         try queue.inDatabase { database in
-            try database.execute(sql: "VACUUM INTO ?", arguments: [destination])
+            try database.execute(sql: "VACUUM INTO ?", arguments: [staged.path])
+        }
+        let handle = try FileHandle(forWritingTo: staged)
+        defer { try? handle.close() }
+        try handle.synchronize()
+        try handle.close()
+        // Keep the last complete backup until its replacement is fully written.
+        if rename(staged.path, destination.path) != 0 {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
         }
     }
 }

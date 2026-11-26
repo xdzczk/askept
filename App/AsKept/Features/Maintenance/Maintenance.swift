@@ -1,66 +1,6 @@
 import AsKeptCore
 import Foundation
 
-/// What logging or skipping will do, computed before anything is saved.
-enum MaintenancePreview {
-    static func resolutions(for ruleID: EntityID, in snapshot: RecordSnapshot) -> [Resolution] {
-        snapshot.events.compactMap { event in
-            guard event.ruleID == ruleID, let outcome = Outcome.forLinkedEvent(kind: event.kind.rawValue) else {
-                return nil
-            }
-            return Resolution(date: event.occurredOn, outcome: outcome)
-        }
-    }
-
-    static func status(rule: MaintenanceRule, snapshot: RecordSnapshot, today: CivilDate) -> RuleStatus {
-        ScheduleEngine.status(
-            schedule: Schedule(jsonText: rule.schedule),
-            leadDays: rule.leadDays,
-            resolutions: resolutions(for: rule.id, in: snapshot),
-            today: today
-        )
-    }
-
-    /// The pending date after a `done` event on `date` is added. `today` stays the property's today.
-    static func afterLogging(
-        rule: MaintenanceRule,
-        snapshot: RecordSnapshot,
-        on date: PartialDate,
-        today: CivilDate
-    ) -> CivilDate? {
-        var resolutions = resolutions(for: rule.id, in: snapshot)
-        resolutions.append(Resolution(date: date, outcome: .done))
-        return ScheduleEngine.status(
-            schedule: Schedule(jsonText: rule.schedule),
-            leadDays: rule.leadDays,
-            resolutions: resolutions,
-            today: today
-        ).pending?.opens
-    }
-
-    /// The pending date after skipping the current occurrence on its scheduled date.
-    /// Nil when there is nothing to skip.
-    static func afterSkipping(rule: MaintenanceRule, snapshot: RecordSnapshot, today: CivilDate) -> CivilDate? {
-        let current = status(rule: rule, snapshot: snapshot, today: today)
-        guard current.phase != .notScheduled, current.phase != .unsupported, let pending = current.pending else {
-            return nil
-        }
-        var resolutions = resolutions(for: rule.id, in: snapshot)
-        resolutions.append(Resolution(date: .day(pending.opens), outcome: .skipped))
-        return ScheduleEngine.status(
-            schedule: Schedule(jsonText: rule.schedule),
-            leadDays: rule.leadDays,
-            resolutions: resolutions,
-            today: today
-        ).pending?.opens
-    }
-
-    static func canSkip(rule: MaintenanceRule, snapshot: RecordSnapshot, today: CivilDate) -> Bool {
-        let current = status(rule: rule, snapshot: snapshot, today: today)
-        return current.phase != .notScheduled && current.phase != .unsupported && current.pending != nil
-    }
-}
-
 enum MaintenancePhrasing {
     static func phase(_ phase: RuleStatus.Phase, count: Int) -> String {
         let count = max(count, 0)

@@ -1,0 +1,641 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "As-Kept record document (draft 1.x)",
+  "$comment": "CC0 1.0. See spec/LICENSE. Additional members are reserved for additive extensions.",
+  "type": "object",
+  "properties": {
+    "property": {
+      "$ref": "#/$defs/property"
+    },
+    "spaces": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/space"
+      }
+    },
+    "systems": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/system"
+      }
+    },
+    "components": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/component"
+      }
+    },
+    "contacts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/contact"
+      }
+    },
+    "maintenance_rules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/maintenance_rule"
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/event"
+      }
+    },
+    "warranties": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/warranty"
+      }
+    },
+    "attachments": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/attachment"
+      }
+    }
+  },
+  "required": [
+    "property"
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+    },
+    "instant": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+    },
+    "partial_date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "bytes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9223372036854775807
+    },
+    "property": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "created_at": {
+          "$ref": "#/$defs/instant"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/instant"
+        },
+        "name": {
+          "type": "string"
+        },
+        "time_zone": {
+          "type": "string",
+          "minLength": 1
+        },
+        "currency_code": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "country_code": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "built_year": {
+          "type": "integer",
+          "minimum": -9223372036854775808,
+          "maximum": 9223372036854775807
+        }
+      },
+      "required": [
+        "id",
+        "created_at",
+        "updated_at",
+        "name",
+        "time_zone",
+        "currency_code"
+      ]
+    },
+    "space": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "created_at": {
+          "$ref": "#/$defs/instant"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/instant"
+        },
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "parent_id": {
+          "$ref": "#/$defs/id"
+        },
+        "sort_order": {
+          "type": "integer",
+          "minimum": -9223372036854775808,
+          "maximum": 9223372036854775807
+        }
+      },
+      "required": [
+        "id",
+        "created_at",
+        "updated_at",
+        "name"
+      ]
+    },
+    "system": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "created_at": {
+          "$ref": "#/$defs/instant"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/instant"
+        },
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "parent_id": {
+          "$ref": "#/$defs/id"
+        },
+        "sort_order": {
+          "type": "integer",
+          "minimum": -9223372036854775808,
+          "maximum": 9223372036854775807
+        }
+      },
+      "required": [
+        "id",
+        "created_at",
+        "updated_at",
+        "name"
+      ]
+    },
+    "subject": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "property"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "space",
+                "system",
+                "component"
+              ]
+            },
+            "id": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ]
+        }
+      ]
+    },
+    "target": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "enum": [
+            "space",
+            "system",
+            "component",
+            "event"
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ]
+    },
+    "spec": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "sort_order": {
+          "type": "integer",
+          "minimum": -9223372036854775808,
+          "maximum": 9223372036854775807
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "value"
+      ]
+    },
+    "component": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "created_at": {
+          "$ref": "#/$defs/instant"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/instant"
+        },
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parent_id": {
+          "$ref": "#/$defs/id"
+        },
+        "replaced_by_id": {
+          "$ref": "#/$defs/id"
+        },
+        "manufacturer": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "serial_number": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "space_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "uniqueItems": true
+        },
+        "system_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "uniqueItems": true
+        },
+        "specs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/spec"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "created_at",
+        "updated_at",
+        "name",
+        "kind",
+        "status"
+      ]
+    },
+    "contact": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "created_at": {
+          "$ref": "#/$defs/instant"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/instant"
+        },
+        "name": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "organization": {
+          "type": "string"
+        },
+        "phone": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "website": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "created_at",
+        "updated_at",
+        "name"
+      ]
+    },
+    "maintenance_rule": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "created_at": {
+          "$ref": "#/$defs/instant"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/instant"
+        },
+        "title": {
+          "type": "string"
+        },
+        "event_kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "subject": {
+          "$ref": "#/$defs/subject"
+        },
+        "schedule": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        "lead_days": {
+          "type": "integer",
+          "minimum": -9223372036854775808,
+          "maximum": 9223372036854775807
+        },
+        "is_active": {
+          "type": "boolean"
+        },
+        "contact_id": {
+          "$ref": "#/$defs/id"
+        },
+        "instructions": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "created_at",
+        "updated_at",
+        "title",
+        "event_kind",
+        "subject",
+        "schedule"
+      ]
+    },
+    "event": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "created_at": {
+          "$ref": "#/$defs/instant"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/instant"
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "occurred_on": {
+          "$ref": "#/$defs/partial_date"
+        },
+        "subject": {
+          "$ref": "#/$defs/subject"
+        },
+        "origin": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cost": {
+          "type": "object",
+          "properties": {
+            "minor_units": {
+              "type": "integer",
+              "minimum": -9223372036854775808,
+              "maximum": 9223372036854775807
+            },
+            "currency_code": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$"
+            }
+          },
+          "required": [
+            "minor_units",
+            "currency_code"
+          ]
+        },
+        "contact_id": {
+          "$ref": "#/$defs/id"
+        },
+        "rule_id": {
+          "$ref": "#/$defs/id"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "created_at",
+        "updated_at",
+        "kind",
+        "title",
+        "occurred_on",
+        "subject"
+      ]
+    },
+    "warranty": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "created_at": {
+          "$ref": "#/$defs/instant"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/instant"
+        },
+        "component_id": {
+          "$ref": "#/$defs/id"
+        },
+        "contact_id": {
+          "$ref": "#/$defs/id"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "terms": {
+          "type": "string"
+        },
+        "starts_on": {
+          "$ref": "#/$defs/partial_date"
+        },
+        "ends_on": {
+          "$ref": "#/$defs/partial_date"
+        }
+      },
+      "required": [
+        "id",
+        "created_at",
+        "updated_at",
+        "component_id"
+      ]
+    },
+    "attachment_link": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        }
+      },
+      "required": [
+        "id",
+        "target"
+      ]
+    },
+    "attachment": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "created_at": {
+          "$ref": "#/$defs/instant"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/instant"
+        },
+        "byte_size": {
+          "$ref": "#/$defs/bytes"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "media_type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/attachment_link"
+          }
+        },
+        "origin": {
+          "type": "string",
+          "minLength": 1
+        },
+        "document_date": {
+          "$ref": "#/$defs/partial_date"
+        },
+        "title": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "created_at",
+        "updated_at",
+        "byte_size",
+        "filename",
+        "kind",
+        "media_type",
+        "sha256"
+      ]
+    }
+  }
+}

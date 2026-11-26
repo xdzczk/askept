@@ -1,128 +1,113 @@
 import AsKeptCore
 import Foundation
 import GRDB
-
-public final class RecordLibrary: Sendable {
-    public let root: URL
-
-    public init(root: URL) throws {
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        self.root = root
-    }
-
-    public func records() throws -> [RecordSummary] {
-        let urls = try FileManager.default.contentsOfDirectory(
-            at: root,
-            includingPropertiesForKeys: [.isDirectoryKey]
-        )
-        var summaries: [RecordSummary] = []
-        for url in urls {
-            let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-            guard isDirectory else { continue }
-            guard let id = EntityID(url.lastPathComponent) else { continue }
-            let database = url.appendingPathComponent("record.sqlite")
-            guard FileManager.default.fileExists(atPath: database.path) else { continue }
-            do {
-                let store = try open(id)
-                let property = try store.snapshot().property
-                summaries.append(RecordSummary(id: property.id, name: property.name, updatedAt: property.updatedAt))
-            } catch StoreError.newerSchema {
-                summaries.append(readOnlySummary(at: database, id: id))
-            }
-        }
-        summaries.sort { $0.id < $1.id }
-        return summaries
-    }
-
-    public func create(_ property: Property) throws -> RecordStore {
-        let directory = directory(for: property.id)
-        if FileManager.default.fileExists(atPath: directory.path) {
-            throw StoreError.recordExists
-        }
-        try FileManager.default.createDirectory(
-            at: directory.appendingPathComponent("blobs", isDirectory: true),
-            withIntermediateDirectories: true
-        )
-        try FileManager.default.createDirectory(
-            at: directory.appendingPathComponent("backups", isDirectory: true),
-            withIntermediateDirectories: true
-        )
-        let store: RecordStore
-        do {
-            store = try RecordStore(directory: directory)
-            try store.importSnapshot(RecordSnapshot(property: property))
-        } catch {
-            try? FileManager.default.removeItem(at: directory)
-            throw error
-        }
-        return store
-    }
-
-    public func open(_ id: EntityID) throws -> RecordStore {
-        let directory = directory(for: id)
-        let database = directory.appendingPathComponent("record.sqlite")
-        guard FileManager.default.fileExists(atPath: database.path) else {
-            throw StoreError.notFound
-        }
-        return try RecordStore(directory: directory)
-    }
-
-    public func delete(_ id: EntityID) throws {
-        let directory = directory(for: id)
-        guard FileManager.default.fileExists(atPath: directory.path) else {
-            throw StoreError.notFound
-        }
-        try FileManager.default.removeItem(at: directory)
-    }
-
-    private func directory(for id: EntityID) -> URL {
-        root.appendingPathComponent(id.rawValue, isDirectory: true)
-    }
-
-    /// Reads the display name without migrating or writing. Used when the schema is newer than this version.
-    private func readOnlySummary(at database: URL, id: EntityID) -> RecordSummary {
-        let fallback = Instant(isoText: "1970-01-01T00:00:00.000Z")!
-        var configuration = Configuration()
-        configuration.readonly = true
-        guard let queue = try? DatabaseQueue(path: database.path, configuration: configuration),
-              let row = try? queue.read({ db in
-                  try Row.fetchOne(db, sql: "SELECT name, updated_at FROM property")
-              }),
-              let name: String = row["name"],
-              let updated: String = row["updated_at"],
-              let instant = Instant(isoText: updated) else {
-            return RecordSummary(id: id, name: "Record", updatedAt: fallback, needsNewerApp: true)
-        }
-        return RecordSummary(id: id, name: name, updatedAt: instant, needsNewerApp: true)
-    }
-}
+import Synchronization
 
 public final class RecordStore: Sendable {
-    let queue: DatabaseQueue
+    private struct Connection {
+        var queue: DatabaseQueue?
+        var observers: [UUID: (AnyDatabaseCancellable, AsyncThrowingStream<RecordSnapshot, Error>.Continuation)] = [:]
+    }
+
+    private let connection: Mutex<Connection>
     public let directory: URL
+    public let mode: RecordMode
+    private var database: URL { directory.appendingPathComponent("record.sqlite") }
 
     init(directory: URL) throws {
         self.directory = directory
-        queue = try DatabaseOpener.open(path: directory.appendingPathComponent("record.sqlite").path)
+        mode = FileManager.default.fileExists(atPath: directory.appendingPathComponent("held").path) ? .held : .editable
+        connection = Mutex(Connection(queue: try DatabaseOpener.open(
+            path: directory.appendingPathComponent("record.sqlite").path, readOnly: mode == .held
+        )))
+    }
+
+    // Tests inspect SQLite directly. Production callers hold the connection for each operation.
+    var queue: DatabaseQueue { connection.withLock { $0.queue! } }
+
+    var isOpen: Bool { connection.withLock { $0.queue != nil } }
+
+    func withConnection<T>(_ operation: (DatabaseQueue) throws -> T) throws -> T {
+        try connection.withLock { state in
+            guard let queue = state.queue else { throw StoreError.recordChanged }
+            return try operation(queue)
+        }
+    }
+
+    func retire(expected: RecordSummary? = nil, _ publish: () throws -> Void) throws {
+        var observers: [AsyncThrowingStream<RecordSnapshot, Error>.Continuation] = []
+        defer { for observer in observers { observer.finish() } }
+        try connection.withLock { state in
+            guard let queue = state.queue else { throw StoreError.recordChanged }
+            if let expected, try summary(queue: queue) != expected { throw StoreError.recordChanged }
+            for (cancellable, observer) in state.observers.values {
+                cancellable.cancel()
+                observers.append(observer)
+            }
+            state.observers.removeAll()
+            try queue.close()
+            state.queue = nil
+            do {
+                try publish()
+            } catch {
+                // An exchange that fails leaves both paths unchanged. Restore the old handle.
+                do { state.queue = try DatabaseOpener.open(path: database.path, readOnly: mode == .held) }
+                catch { /* A later open can retry. */ }
+                throw error
+            }
+        }
     }
 
     public func snapshot() throws -> RecordSnapshot {
-        try queue.read(SnapshotReader.read)
+        try withConnection { try $0.read(SnapshotReader.read) }
+    }
+
+    func checkSchema() throws {
+        let version = try withConnection { try $0.read(DatabaseOpener.userVersion) }
+        if version > Schema.currentVersion {
+            throw StoreError.newerSchema(found: version, supported: Schema.currentVersion)
+        }
+    }
+
+    func checkIdentity(_ id: EntityID) throws {
+        let storedID = try withConnection { queue in
+            try queue.read { try String.fetchOne($0, sql: "SELECT id FROM property") }
+        }
+        guard storedID == id.rawValue else {
+            throw StoreError.corruptRecord("The database belongs to a different property directory.")
+        }
+    }
+
+    func summary() throws -> RecordSummary {
+        try withConnection { try summary(queue: $0) }
+    }
+
+    private func summary(queue: DatabaseQueue) throws -> RecordSummary {
+        let property = try queue.read(SnapshotReader.readProperty)
+        let modified = [database.path, database.path + "-wal"].compactMap { path -> Instant? in
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+                  let date = attributes[.modificationDate] as? Date else { return nil }
+            return Instant(millisecondsSinceUnixEpoch: Int64(date.timeIntervalSince1970 * 1000))
+        }.max() ?? property.updatedAt
+        return RecordSummary(id: property.id, name: property.name, updatedAt: modified, mode: mode)
     }
 
     public func importSnapshot(_ snapshot: RecordSnapshot) throws {
         try importSnapshot(snapshot, checkpoint: nil)
     }
 
-    func importSnapshot(_ snapshot: RecordSnapshot, checkpoint: WriteCheckpoint?) throws {
+    func importSnapshot(_ snapshot: RecordSnapshot, fromArchive: Bool = false, checkpoint: WriteCheckpoint? = nil) throws {
+        try requireEditable()
         do {
             try snapshot.validate()
         } catch let error as RecordValidationError {
             throw StoreError.validation(error)
         }
-        try RuleLinking.check(snapshot)
-        try queue.write { database in
-            try SnapshotWriter.replace(database, with: snapshot, checkpoint: checkpoint)
+        try RuleLinking.check(snapshot, previous: fromArchive ? snapshot : nil)
+        try withConnection { queue in
+            try queue.write { database in
+                try SnapshotWriter.replace(database, with: snapshot, checkpoint: checkpoint)
+            }
         }
     }
 
@@ -309,14 +294,15 @@ public final class RecordStore: Sendable {
         }
     }
 
-    public func skipOccurrence(ruleID: EntityID, on date: CivilDate, note: String?, id: EntityID, now: Instant) throws {
+    public func skipOccurrence(
+        ruleID: EntityID, on date: CivilDate, note: String?, id: EntityID, now: Instant,
+        expected: SkipPreview? = nil
+    ) throws {
         try mutate { snapshot in
+            let preview = try RecordMaintenance(snapshot: snapshot).previewSkipping(ruleID, on: date)
+            if let expected, expected != preview { throw StoreError.skipChanged }
             guard let rule = snapshot.maintenanceRules.first(where: { $0.id == ruleID }) else {
                 throw StoreError.notFound
-            }
-            let status = RuleEvaluation.status(of: rule, in: snapshot, today: date)
-            if status.phase == .notScheduled || status.phase == .unsupported {
-                throw StoreError.skipNotAvailable
             }
             snapshot.events.append(
                 Event(
@@ -386,12 +372,24 @@ public final class RecordStore: Sendable {
         attachment: Attachment,
         now: Instant
     ) throws -> Attachment {
-        let stored = try BlobStore.ingest(recordDirectory: directory, bytes: bytes, now: now)
-        var row = attachment
-        row.sha256 = stored.sha256
-        row.byteSize = stored.byteSize
-        try addAttachment(row)
-        return row
+        try attachFile(attachment) { try BlobStore.ingest(recordDirectory: directory, bytes: bytes, now: now) }
+    }
+
+    public func attachFile(source: URL, attachment: Attachment, now: Instant) throws -> Attachment {
+        try attachFile(attachment) { try BlobStore.ingest(recordDirectory: directory, source: source, now: now) }
+    }
+
+    private func attachFile(_ attachment: Attachment, ingest: () throws -> StoredBlob) throws -> Attachment {
+        try requireEditable()
+        return try withConnection { queue in
+            let stored = try ingest()
+            var row = attachment
+            row.sha256 = stored.sha256
+            row.byteSize = stored.byteSize
+            let saved = row
+            try mutate(queue: queue) { $0.attachments.append(saved) }
+            return row
+        }
     }
 
     public func linkAttachment(_ attachmentID: EntityID, link: AttachmentLink, now: Instant) throws {
@@ -404,71 +402,123 @@ public final class RecordStore: Sendable {
         }
     }
 
-    public var isHeld: Bool {
-        FileManager.default.fileExists(atPath: directory.appendingPathComponent("held/record.json").path)
+    public var isHeld: Bool { mode == .held }
+
+    func requireEditable() throws {
+        if isHeld { throw StoreError.held }
+    }
+
+    public func heldDocuments() throws -> HeldDocuments? {
+        try withConnection { _ in try readHeldDocuments() }
+    }
+
+    public func withCopySource<T>(
+        _ use: (RecordSnapshot, HeldDocuments?, (String) throws -> URL) throws -> T
+    ) throws -> T {
+        try withConnection { queue in
+            let snapshot = try queue.read(SnapshotReader.read)
+            let known = Set(snapshot.attachments.map(\.sha256))
+            return try use(snapshot, readHeldDocuments()) { hash in
+                guard known.contains(hash) else { throw StoreError.notFound }
+                return BlobStore.location(recordDirectory: directory, sha256: hash)
+            }
+        }
+    }
+
+    private func readHeldDocuments() throws -> HeldDocuments? {
+        guard isHeld else { return nil }
+        let held = directory.appendingPathComponent("held", isDirectory: true)
+        return HeldDocuments(record: try Data(contentsOf: held.appendingPathComponent("record.json")),
+                             manifest: try Data(contentsOf: held.appendingPathComponent("manifest.json")))
+    }
+
+    func finalizeHeldDatabase() throws {
+        try withConnection { queue in
+            let mode = try queue.inDatabase { try String.fetchOne($0, sql: "PRAGMA journal_mode = DELETE") }
+            guard mode == "delete" else { throw StoreError.corruptRecord("Could not finalize the held database.") }
+        }
     }
 
     public func garbageCollect(now: Instant, graceDays: Int = BlobStore.graceDays) throws -> [String] {
         if isHeld { return [] }
-        let referenced = Set(try snapshot().attachments.map(\.sha256))
-        return try BlobStore.garbageCollect(recordDirectory: directory, referenced: referenced, now: now, graceDays: graceDays)
+        return try withConnection { queue in
+            let referenced = Set(try queue.read(SnapshotReader.read).attachments.map(\.sha256))
+            return try BlobStore.garbageCollect(recordDirectory: directory, referenced: referenced, now: now, graceDays: graceDays)
+        }
     }
 
     public func verify() throws -> RecordVerification {
-        let snapshot = try snapshot()
-        let damaged = BlobStore.damagedTitles(recordDirectory: directory, attachments: snapshot.attachments)
-        let checks = try queue.inDatabase { database -> (String, Int) in
-            let integrity = try String.fetchOne(database, sql: "PRAGMA integrity_check") ?? ""
-            let foreign = try Int.fetchOne(database, sql: "SELECT COUNT(*) FROM pragma_foreign_key_check") ?? 0
-            return (integrity, foreign)
+        try withConnection { queue in
+            let snapshot = try queue.read(SnapshotReader.read)
+            let damaged = BlobStore.damagedTitles(recordDirectory: directory, attachments: snapshot.attachments)
+            let checks = try queue.inDatabase { database -> (String, Int) in
+                let integrity = try String.fetchOne(database, sql: "PRAGMA integrity_check") ?? ""
+                let foreign = try Int.fetchOne(database, sql: "SELECT COUNT(*) FROM pragma_foreign_key_check") ?? 0
+                return (integrity, foreign)
+            }
+            return RecordVerification(damagedTitles: damaged, integrityOK: checks.0 == "ok", foreignKeysOK: checks.1 == 0)
         }
-        return RecordVerification(damagedTitles: damaged, integrityOK: checks.0 == "ok", foreignKeysOK: checks.1 == 0)
+    }
+
+    public func maintenance(for snapshot: RecordSnapshot) -> RecordMaintenance? {
+        guard mode == .editable, isOpen else { return nil }
+        return RecordMaintenance(snapshot: snapshot)
     }
 
     public func ruleStatus(_ id: EntityID, today: CivilDate) throws -> RuleStatus {
-        if isHeld { throw StoreError.held }
-        let snapshot = try snapshot()
-        guard let rule = snapshot.maintenanceRules.first(where: { $0.id == id }) else { throw StoreError.notFound }
-        return RuleEvaluation.status(of: rule, in: snapshot, today: today)
+        try requireEditable()
+        return try withConnection { queue in
+            try RecordMaintenance(snapshot: queue.read(SnapshotReader.read)).status(id, today: today)
+        }
     }
 
     public func nowSummary(today: CivilDate) throws -> NowSummary {
         if isHeld { return .held() }
-        let snapshot = try snapshot()
-        let rules = snapshot.maintenanceRules.filter(\.isActive).map { rule in
-            NowSummary.RuleInput(
-                id: rule.id,
-                title: rule.title,
-                status: RuleEvaluation.status(of: rule, in: snapshot, today: today)
-            )
+        return try withConnection { queue in
+            try RecordMaintenance(snapshot: queue.read(SnapshotReader.read)).summary(today: today)
         }
-        let warranties = snapshot.warranties.compactMap { warranty -> NowSummary.WarrantyInput? in
-            guard let ends = warranty.endsOn else { return nil }
-            return NowSummary.WarrantyInput(
-                id: warranty.id,
-                title: warranty.provider ?? "Warranty",
-                endsOn: ends.earliest
-            )
+    }
+
+    public func notificationSources(at instant: Instant) throws -> [NotificationPlan.Source] {
+        try notificationInput(at: instant)?.sources ?? []
+    }
+
+    public func notificationInput(at instant: Instant) throws -> (timeZone: String, sources: [NotificationPlan.Source])? {
+        if isHeld { return nil }
+        return try withConnection { queue in
+            let snapshot = try queue.read(SnapshotReader.read)
+            let timeZone = snapshot.property.timeZone
+            guard let today = instant.civilDate(inTimeZone: timeZone) else { return nil }
+            return (timeZone, RecordMaintenance(snapshot: snapshot).notificationSources(today: today))
         }
-        return NowSummary.evaluated(rules: rules, warranties: warranties, today: today)
     }
 
     public func snapshots() -> AsyncThrowingStream<RecordSnapshot, Error> {
         AsyncThrowingStream { continuation in
-            let observation = ValueObservation.tracking { database in
-                try SnapshotReader.read(database)
+            let id = UUID()
+            continuation.onTermination = { [weak self] _ in
+                // GRDB may call a continuation from its own queue.
+                Task { self?.removeObservation(id) }
             }
-            let scheduler: some ValueObservationScheduler = .task
-            let cancellable = observation.start(
-                in: queue,
-                scheduling: scheduler,
-                onError: { continuation.finish(throwing: $0) },
-                onChange: { continuation.yield($0) }
-            )
-            continuation.onTermination = { _ in
-                cancellable.cancel()
+            connection.withLock { state in
+                guard let queue = state.queue else {
+                    continuation.finish(throwing: StoreError.recordChanged)
+                    return
+                }
+                let observation = ValueObservation.tracking(SnapshotReader.read)
+                let cancellable = observation.start(
+                    in: queue,
+                    scheduling: .task,
+                    onError: { continuation.finish(throwing: $0) },
+                    onChange: { continuation.yield($0) }
+                )
+                state.observers[id] = (cancellable, continuation)
             }
         }
+    }
+
+    private func removeObservation(_ id: UUID) {
+        connection.withLock { $0.observers.removeValue(forKey: id)?.0.cancel() }
     }
 
     private func deleteContainer(_ id: EntityID, kind: ContainerKind, includingHistory: Bool) throws {
@@ -520,16 +570,25 @@ public final class RecordStore: Sendable {
         checkpoint: WriteCheckpoint? = nil,
         _ body: (inout RecordSnapshot) throws -> Void
     ) throws {
-        if isHeld { throw StoreError.held }
+        try requireEditable()
+        try withConnection { try mutate(queue: $0, checkpoint: checkpoint, body) }
+    }
+
+    private func mutate(
+        queue: DatabaseQueue,
+        checkpoint: WriteCheckpoint? = nil,
+        _ body: (inout RecordSnapshot) throws -> Void
+    ) throws {
         try queue.write { database in
-            var snapshot = try SnapshotReader.read(database)
+            let previous = try SnapshotReader.read(database)
+            var snapshot = previous
             try body(&snapshot)
             do {
                 try snapshot.validate()
             } catch let error as RecordValidationError {
                 throw StoreError.validation(error)
             }
-            try RuleLinking.check(snapshot)
+            try RuleLinking.check(snapshot, previous: previous)
             try SnapshotWriter.replace(database, with: snapshot, checkpoint: checkpoint)
         }
     }
@@ -541,8 +600,12 @@ private enum ContainerKind {
 }
 
 private enum RuleLinking {
-    static func check(_ snapshot: RecordSnapshot) throws {
+    static func check(_ snapshot: RecordSnapshot, previous: RecordSnapshot?) throws {
+        let oldRules = Dictionary(uniqueKeysWithValues: (previous?.maintenanceRules ?? []).map { ($0.id, $0.eventKind) })
+        let oldEvents = Dictionary(uniqueKeysWithValues: (previous?.events ?? []).map { ($0.id, $0) })
         for rule in snapshot.maintenanceRules where !Outcome.isWorkKind(rule.eventKind.rawValue) {
+            if Outcome.forLinkedEvent(kind: rule.eventKind.rawValue) == .unrecognised,
+               oldRules[rule.id] == rule.eventKind { continue }
             throw StoreError.ruleKindMustBeWork
         }
         for event in snapshot.events where event.ruleID != nil {
@@ -550,6 +613,8 @@ private enum RuleLinking {
             if Outcome.isWorkKind(kind) || kind == Vocabulary.EventKind.skipped.rawValue {
                 continue
             }
+            if Outcome.forLinkedEvent(kind: kind) == .unrecognised,
+               let old = oldEvents[event.id], old.kind == event.kind, old.ruleID == event.ruleID { continue }
             throw StoreError.eventKindCannotResolve
         }
         var installs: [EntityID: Int] = [:]
@@ -558,23 +623,6 @@ private enum RuleLinking {
             installs[component, default: 0] += 1
             if installs[component, default: 0] > 1 { throw StoreError.duplicateInstall }
         }
-    }
-}
-
-enum RuleEvaluation {
-    static func status(of rule: MaintenanceRule, in snapshot: RecordSnapshot, today: CivilDate) -> RuleStatus {
-        let resolutions = snapshot.events.compactMap { event -> Resolution? in
-            guard event.ruleID == rule.id, let outcome = Outcome.forLinkedEvent(kind: event.kind.rawValue) else {
-                return nil
-            }
-            return Resolution(date: event.occurredOn, outcome: outcome)
-        }
-        return ScheduleEngine.status(
-            schedule: Schedule(jsonText: rule.schedule),
-            leadDays: rule.leadDays,
-            resolutions: resolutions,
-            today: today
-        )
     }
 }
 

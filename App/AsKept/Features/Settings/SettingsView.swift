@@ -1,5 +1,6 @@
 import AsKeptArchive
 import AsKeptCore
+import AsKeptStore
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -7,6 +8,7 @@ struct SettingsView: View {
     let environment: AppEnvironment
     let library: LibraryScreenModel
     var timeZone: String?
+    let restoreCopy: () -> Void
     @AppStorage("remindersEnabled") private var remindersEnabled = true
     @AppStorage("reminderHour") private var reminderHour = 9
     @AppStorage("reminderMinute") private var reminderMinute = 0
@@ -15,13 +17,13 @@ struct SettingsView: View {
     @State private var passphrase = ""
     @State private var confirm = ""
     @State private var preparing = false
-    @State private var exportData: Data?
-    @State private var showExporter = false
-    @State private var exportName = "AsKept.askept"
+    #if !os(macOS)
+    @State private var exportFile: ExportFile?
+    #endif
     @State private var message: String?
-    @State private var restoring = false
-    @State private var keepBoth = false
-    @State private var restorePrompt: PassphrasePrompt?
+    @State private var deletingRecord: RecordSummary?
+    @State private var confirmDelete = false
+    @State private var deletionError: String?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -49,6 +51,10 @@ struct SettingsView: View {
                         Text("This device has not made a copy of the open record yet.")
                     }
                     Toggle("Encrypt this copy", isOn: $encryptCopy)
+                        .onChange(of: encryptCopy) { _, _ in
+                            passphrase = ""
+                            confirm = ""
+                        }
                     if encryptCopy {
                         SecureField("Passphrase", text: $passphrase)
                         SecureField("Confirm passphrase", text: $confirm)
@@ -61,9 +67,8 @@ struct SettingsView: View {
                     }
                     .disabled(preparing || library.selectedID == nil)
                     .accessibilityIdentifier("exportCopy")
-                    Button("Restore a copy") { restoring = true }
+                    Button("Restore a copy", action: restoreCopy)
                         .accessibilityIdentifier("restoreCopy")
-                    Toggle("Keep both if this library already has that record", isOn: $keepBoth)
                     Button("Verify this record") {
                         Task { await verify() }
                     }
@@ -72,6 +77,17 @@ struct SettingsView: View {
                     }
                     if let message {
                         Text(message).foregroundStyle(.red)
+                    }
+                }
+                if let selected = library.records.first(where: { $0.id == library.selectedID }) {
+                    Section("Local property record") {
+                        Button("Delete local property record…", role: .destructive) {
+                            deletingRecord = selected
+                            confirmDelete = true
+                        }
+                        .disabled(preparing || library.restoring)
+                        .accessibilityIdentifier("deleteLocalRecord")
+                        if let deletionError { Text(deletionError).foregroundStyle(.red) }
                     }
                 }
                 if environment.allowsSampleInSettings {
@@ -89,31 +105,30 @@ struct SettingsView: View {
                 }
             }
         }
-        .fileExporter(
-            isPresented: $showExporter,
-            document: ByteFile(data: exportData ?? Data()),
-            contentType: RecordDocument.contentType,
-            defaultFilename: exportName
-        ) { result in
-            if case .success = result, let id = library.selectedID {
-                ExportLog.remember(id, at: environment.clock.now())
+        .alert("Delete local property record?", isPresented: $confirmDelete, presenting: deletingRecord) { record in
+            Button("Delete from This Device", role: .destructive) {
+                Task {
+                    deletionError = nil
+                    do {
+                        try await library.delete(record.id)
+                        dismiss()
+                    } catch {
+                        deletionError = Phrasing.message(for: error)
+                    }
+                }
             }
-            exportData = nil
+            Button("Cancel", role: .cancel) {}
+        } message: { record in
+            Text("This permanently removes “\(record.name)” and its documents from this device. Exported copies stay where you saved them.")
         }
-        .fileImporter(isPresented: $restoring, allowedContentTypes: [RecordDocument.contentType, .data]) { result in
-            guard case .success(let url) = result else { return }
-            Task { await restore(url) }
-        }
-        .sheet(item: $restorePrompt) { prompt in
-            PassphraseEntry(
-                title: "Open an encrypted copy",
-                detail: "A forgotten passphrase cannot be recovered. AsKept does not keep it.",
-                confirm: false,
-                message: message
-            ) { text in
-                Task { await finish(prompt, passphrase: text) }
+        #if !os(macOS)
+        .sheet(item: $exportFile) { file in
+            CopyExportPicker(file: file) { saved in
+                if saved { ExportLog.remember(file.recordID, at: environment.clock.now()) }
+                exportFile = nil
             }
         }
+        #endif
     }
 
     private var lastCopyText: String? {
@@ -134,38 +149,20 @@ struct SettingsView: View {
                 return
             }
         }
+        let submitted = encryptCopy ? passphrase : nil
+        passphrase = ""
+        confirm = ""
         preparing = true
         defer { preparing = false }
         do {
-            let name = library.records.first { $0.id == library.selectedID }?.name ?? "AsKept"
-            exportName = RecordDocument.filename(for: name)
-            exportData = try await library.exportSelected(passphrase: encryptCopy ? passphrase : nil)
-            showExporter = true
-        } catch {
-            message = Phrasing.message(for: error)
-        }
-    }
-
-    private func restore(_ url: URL) async {
-        let accessed = url.startAccessingSecurityScopedResource()
-        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-        do {
-            let data = try Data(contentsOf: url)
-            if AgeFile.isEncrypted(data) {
-                restorePrompt = PassphrasePrompt(data: data, keepBoth: keepBoth)
-                return
+            let file = try await library.exportSelected(passphrase: submitted)
+            #if os(macOS)
+            if try await CopySavePanel.save(file) {
+                ExportLog.remember(file.recordID, at: environment.clock.now())
             }
-            _ = try await library.restore(data: data, keepBoth: keepBoth)
-        } catch {
-            message = Phrasing.message(for: error)
-        }
-    }
-
-    private func finish(_ prompt: PassphrasePrompt, passphrase: String) async {
-        do {
-            _ = try await library.restore(data: prompt.data, keepBoth: prompt.keepBoth, passphrase: passphrase)
-            restorePrompt = nil
-            message = nil
+            #else
+            exportFile = file
+            #endif
         } catch {
             message = Phrasing.message(for: error)
         }

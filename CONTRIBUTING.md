@@ -1,10 +1,10 @@
 # Contributing to AsKept
 
-Xcode with the iOS 26 and macOS 26 SDKs, and a Swift 6.1 toolchain for `Packages/AsKeptKit`.
+Use Xcode with the iOS 26 and macOS 26 SDKs and a Swift 6.2 toolchain for `Packages/AsKeptKit`.
 
 `docs/IMPLEMENTATION_PLAN.md` is the source of decisions. A change that contradicts it should change the plan in the same work.
 
-The app target deployment target is iOS 26.0 and macOS 26.0. `Packages/AsKeptKit` declares macOS 15 and iOS 18. CI runs the package on `macos-latest` and in the `swift:6.2` container. It does not build the Xcode app.
+The app deployment targets are iOS 26.0 and macOS 26.0. `Packages/AsKeptKit` declares macOS 15 and iOS 18. CI builds and tests the package on `macos-26` and in the `swift:6.2` container, and runs app builds, unit tests, and first-launch UI smoke tests on macOS and iOS Simulator.
 
 ```bash
 swift test --package-path Packages/AsKeptKit
@@ -12,6 +12,7 @@ Scripts/check-core-purity.sh
 Scripts/check-no-network.sh
 Scripts/check-copy.sh
 python3 spec/tools/validate_askept.py spec/examples/demo-townhouse.askept
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s spec/tools
 ```
 
 Date behaviour comes from the vectors in `spec/test-vectors/`. Change a vector only when the specification changes, and say why. Tests must not read the clock, the time zone, the locale, or a random source.
@@ -23,8 +24,9 @@ xcodebuild test \
   -project App/AsKept.xcodeproj \
   -scheme AsKept \
   -destination 'platform=macOS' \
+  -parallel-testing-enabled NO \
   -only-testing:AsKeptTests \
-  -skip-testing:AsKeptUITests
+  -only-testing:AsKeptUITests
 ```
 
 ## Pull requests
@@ -35,6 +37,15 @@ xcodebuild test \
 - Update the README or `docs/` when behavior or project setup changes.
 - Keep Core free of the clock, the device time zone, the locale, `UUID()`, GRDB, and SwiftUI.
 - Do not add a network client, an account, or a claim that two devices share one record.
+
+Require these CI checks on the proposed merge commit before merging to `main`:
+
+- `macos` package
+- `linux` package
+- `App (macOS)`
+- `App (iOS Simulator)`
+
+Apply the same merge checks during review when GitHub branch protection is disabled. Use the [real-device validation checklist](docs/REAL_DEVICE_VALIDATION.md) for release checks that require physical hardware.
 
 ## Licence of contributions
 
