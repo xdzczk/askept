@@ -1104,7 +1104,7 @@ A held record produces no reminders at all (section G):
 
 - The planner is given the statuses of editable records only. A held record has no statuses to give.
 - Each request identifier begins with the identifier of the record it belongs to.
-- When an import leaves a record held, the app removes that record's pending requests by that prefix before the import is reported as finished. It does not wait for the next foreground refresh.
+- When an import leaves a record held, the app removes that record's pending maintenance requests before the import is reported as finished. It matches the record identifier within the maintenance request format.
 - The refresh in step 2 excludes held records, so a missed removal cannot outlast the next time the app is opened.
 - When a hold is lifted at launch, the same launch's refresh includes the record again. No setting has to be restored.
 

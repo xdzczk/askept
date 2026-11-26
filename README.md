@@ -58,7 +58,7 @@ A copy with unfamiliar structure opens read-only and retains the original docume
 The record can be created, maintained, searched, and copied. The exchange format is still a draft.
 
 - **M7 Documents is partial.** Files can be attached and verified. Photos, camera, drag and drop, paste, metadata editing, linking an existing document from the UI, Quick Look, and thumbnails remain open.
-- **M8 Portable copies and M11 encrypted copies** have automated coverage for staged restore, held recovery, ZIP64, and interoperability. The physical iPhone-to-Mac restore check still needs to be run.
+- **M8 Portable copies and M11 encrypted copies** have automated coverage for staged restore, held recovery, ZIP64, and interoperability. Physical-device checks, including iPhone-to-Mac restore and work-factor-18 memory pressure, are pending. See the [real-device validation checklist](docs/REAL_DEVICE_VALIDATION.md).
 - **M10 release hardening is open.** Two weeks of real use, a TestFlight build, and remaining accessibility and localisation work are required by the plan.
 
 The bundle identifier and the document type in `App/Config/Base.xcconfig` are provisional. They are not a domain chosen for the project. Replace them in `App/Config/Local.xcconfig` before a file leaves this machine.
