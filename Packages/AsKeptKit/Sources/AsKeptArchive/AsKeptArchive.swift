@@ -3,29 +3,35 @@ import Foundation
 
 public enum ArchiveError: Error, Equatable {
     case truncated
+    case invalidManifest
+    case invalidRecord
+    case archiveLimit
     case wrongRecordHash
     case missingBlob
     case alteredBlob
     case unreferencedBlob
     case unexpectedEntry
+    case duplicateEntry
     case pathTraversal
     case duplicateIdentifier(String)
     case danglingReference(String)
     case newerMajor(String)
 }
 
-public struct ArchiveRead: Hashable, Sendable {
-    public var manifestJSON: Data
-    public var recordJSON: Data
-    public var snapshot: RecordSnapshot
-    public var blobs: [String: Data]
-    public var fullyUnderstood: Bool
-    public var formatVersion: String
-    public var exportedAt: Instant
-    public var recordID: EntityID
+public struct ArchiveRead<Blob: Sendable>: Sendable {
+    public let manifestJSON: Data
+    public let recordJSON: Data
+    public let snapshot: RecordSnapshot
+    public let blobs: [String: Blob]
+    public let fullyUnderstood: Bool
+    public let formatVersion: String
+    public let exportedAt: Instant
+    public let recordID: EntityID
+    // Files from an archive stay available while the reader's result is retained.
+    let workspace: ArchiveWorkspace?
 }
 
-/// A `.askept` file: an uncompressed ZIP of a manifest, `record.json`, and blobs.
+/// A .askept file contains JSON metadata and stored (uncompressed) original blobs.
 public enum AsKeptArchive {
     public static let mimeType = "application/vnd.askept.record+zip"
     public static let readme = """
@@ -33,140 +39,222 @@ public enum AsKeptArchive {
     record.json describes the property. Files under blobs/sha256 are the original documents, named by their SHA-256.
     This ZIP is not encrypted. A copy may be wrapped in an age passphrase file. That passphrase is not stored, and a forgotten one cannot be recovered.
     """
+    private static let jsonLimit: UInt64 = 64 * 1024 * 1024
+    private static let readmeLimit: UInt64 = 1024 * 1024
 
     public static func export(snapshot: RecordSnapshot, blobs: [String: Data], exportedAt: Instant) throws -> Data {
         try snapshot.validate()
+        let sizes = try attachmentSizes(snapshot)
+        guard Set(blobs.keys) == Set(sizes.keys) else { throw ArchiveError.unreferencedBlob }
+        for (hash, bytes) in blobs {
+            guard SHA256.hex(bytes) == hash, UInt64(bytes.count) == sizes[hash] else { throw ArchiveError.alteredBlob }
+        }
         let record = RecordJSON.encode(snapshot)
-        let referenced = Set(snapshot.attachments.map(\.sha256))
-        guard Set(blobs.keys) == referenced else { throw ArchiveError.unreferencedBlob }
-        for attachment in snapshot.attachments {
-            guard let bytes = blobs[attachment.sha256], SHA256.hex(bytes) == attachment.sha256, Int64(bytes.count) == attachment.byteSize else {
-                throw ArchiveError.alteredBlob
+        let manifest = Manifest.encode(snapshot: snapshot, record: record, blobs: sizes, exportedAt: exportedAt)
+        return try reexport(manifest: manifest, record: record, blobs: blobs)
+    }
+
+    /// Convenience API for small fixtures.
+    public static func reexport(manifest: Data, record: Data, blobs: [String: Data]) throws -> Data {
+        var entries = metadataEntries(manifest: manifest, record: record)
+        for (hash, data) in blobs.sorted(by: { $0.key < $1.key }) {
+            entries.append(StoredZip.Entry(name: blobPath(hash), data: data))
+        }
+        return try StoredZip.archive(entries)
+    }
+
+    public static func export(
+        snapshot: RecordSnapshot, exportedAt: Instant, to destination: URL, blob: (String) throws -> URL
+    ) throws {
+        try snapshot.validate()
+        let sizes = try attachmentSizes(snapshot)
+        let record = RecordJSON.encode(snapshot)
+        let manifest = Manifest.encode(snapshot: snapshot, record: record, blobs: sizes, exportedAt: exportedAt)
+        try write(manifest: manifest, record: record, sizes: sizes, to: destination, blob: blob)
+    }
+
+    public static func reexport(manifest: Data, record: Data, to destination: URL, blob: (String) throws -> URL) throws {
+        let (header, _) = try decode(manifest: manifest, record: record)
+        try write(manifest: manifest, record: record, sizes: header.blobs, to: destination, blob: blob)
+    }
+
+    public static func read(_ data: Data) throws -> ArchiveRead<Data> {
+        let workspace = try ArchiveWorkspace()
+        let file = workspace.url.appendingPathComponent("input")
+        try data.write(to: file)
+        let (manifest, record, header, snapshot, zip, members) = try open(file)
+        let blobs = try members.mapValues { member in
+            try zip.read(member, limit: member.size)
+        }
+        for (hash, bytes) in blobs {
+            guard SHA256.hex(bytes) == hash else { throw ArchiveError.alteredBlob }
+        }
+        return result(manifest: manifest, record: record, header: header, snapshot: snapshot, blobs: blobs)
+    }
+
+    public static func read(from source: URL) throws -> ArchiveRead<URL> {
+        let (manifest, record, header, snapshot, zip, members) = try open(source)
+        let workspace = try ArchiveWorkspace()
+        var blobs: [String: URL] = [:]
+        for hash in members.keys.sorted() {
+            guard let member = members[hash] else { throw ArchiveError.missingBlob }
+            let file = workspace.url.appendingPathComponent(hash)
+            try Data().write(to: file)
+            let output = try FileHandle(forWritingTo: file)
+            defer { output.closeFile() }
+            var digest = SHA256()
+            try zip.stream(member, limit: member.size) { chunk in
+                try output.write(contentsOf: chunk)
+                digest.update(chunk)
             }
+            guard digest.hexDigest() == hash else { throw ArchiveError.alteredBlob }
+            try output.synchronize()
+            blobs[hash] = file
         }
-        let manifest = manifestJSON(snapshot: snapshot, record: record, blobs: blobs, exportedAt: exportedAt)
-        var entries = [
-            StoredZip.Entry(name: "mimetype", data: Data(mimeType.utf8)),
-            StoredZip.Entry(name: "README.txt", data: Data(readme.utf8)),
-            StoredZip.Entry(name: "manifest.json", data: manifest),
-            StoredZip.Entry(name: "record.json", data: record),
-        ]
-        for hash in blobs.keys.sorted() {
-            let prefix = String(hash.prefix(2))
-            entries.append(StoredZip.Entry(name: "blobs/sha256/\(prefix)/\(hash)", data: blobs[hash] ?? Data()))
-        }
-        return StoredZip.archive(entries)
+        return result(manifest: manifest, record: record, header: header, snapshot: snapshot, blobs: blobs, workspace: workspace)
     }
 
-    /// Writes a held record back out with the documents that arrived, unchanged.
-    public static func reexport(manifest: Data, record: Data, blobs: [String: Data]) -> Data {
-        var entries = [
-            StoredZip.Entry(name: "mimetype", data: Data(mimeType.utf8)),
-            StoredZip.Entry(name: "README.txt", data: Data(readme.utf8)),
-            StoredZip.Entry(name: "manifest.json", data: manifest),
-            StoredZip.Entry(name: "record.json", data: record),
-        ]
-        for hash in blobs.keys.sorted() {
-            entries.append(StoredZip.Entry(name: "blobs/sha256/\(hash.prefix(2))/\(hash)", data: blobs[hash] ?? Data()))
+    /// Revalidates retained documents and their original blobs before lift or re-export.
+    public static func readRetained(manifest: Data, record: Data, blob: (String) throws -> URL) throws -> ArchiveRead<URL> {
+        let (header, snapshot) = try decode(manifest: manifest, record: record)
+        var files: [String: URL] = [:]
+        for (hash, size) in header.blobs {
+            let file = try blob(hash)
+            try verify(file, size: size, hash: hash)
+            files[hash] = file
         }
-        return StoredZip.archive(entries)
+        return result(manifest: manifest, record: record, header: header, snapshot: snapshot, blobs: files)
     }
 
-    public static func read(_ data: Data) throws -> ArchiveRead {
-        let entries: [StoredZip.Entry]
-        do {
-            entries = try StoredZip.extract(data)
-        } catch let error as ArchiveError {
-            throw error
-        } catch {
-            throw ArchiveError.truncated
+    private static func open(_ source: URL) throws -> (Data, Data, Manifest, RecordSnapshot, StoredZip, [String: StoredZip.Member]) {
+        let zip = try StoredZip(at: source, reading: true)
+        var entries: [String: StoredZip.Member] = [:]
+        for member in try zip.members() {
+            guard entries.updateValue(member, forKey: member.name) == nil else { throw ArchiveError.duplicateEntry }
         }
-        var files: [String: Data] = [:]
-        for entry in entries {
-            if files[entry.name] != nil { throw ArchiveError.unexpectedEntry }
-            files[entry.name] = entry.data
+        guard let mime = entries.removeValue(forKey: "mimetype"), mime.offset == 0,
+              mime.size == mimeType.utf8.count, try zip.read(mime, limit: 128) == Data(mimeType.utf8),
+              let readme = entries.removeValue(forKey: "README.txt"),
+              String(data: try zip.read(readme, limit: readmeLimit), encoding: .utf8) != nil
+        else { throw ArchiveError.unexpectedEntry }
+        guard let headerMember = entries.removeValue(forKey: "manifest.json"),
+              let recordMember = entries.removeValue(forKey: "record.json") else { throw ArchiveError.truncated }
+
+        let manifest = try zip.read(headerMember, limit: jsonLimit)
+        let header = try Manifest(manifest)
+        guard header.recordSize == recordMember.size else { throw ArchiveError.wrongRecordHash }
+        let record = try zip.read(recordMember, limit: jsonLimit)
+        let snapshot = try decodeRecord(record, header: header)
+
+        var members: [String: StoredZip.Member] = [:]
+        for (name, member) in entries {
+            let hash = String(name.suffix(64))
+            guard Manifest.isHash(hash), name == blobPath(hash) else { throw ArchiveError.unexpectedEntry }
+            guard let expected = header.blobs[hash] else { throw ArchiveError.unreferencedBlob }
+            guard member.size == expected else { throw ArchiveError.alteredBlob }
+            members[hash] = member
         }
-        guard files["mimetype"] == Data(mimeType.utf8) else { throw ArchiveError.unexpectedEntry }
-        guard let manifestData = files["manifest.json"], let record = files["record.json"] else {
-            throw ArchiveError.truncated
-        }
-        guard let manifest = try JSONSerialization.jsonObject(with: manifestData) as? [String: Any] else {
-            throw ArchiveError.truncated
-        }
-        let version = manifest["format_version"] as? String ?? ""
-        let major = Int(version.split(separator: ".").first ?? "") ?? 0
-        if major > 1 { throw ArchiveError.newerMajor(version) }
-        guard let recordID = EntityID(manifest["record_id"] as? String ?? "") else { throw ArchiveError.truncated }
-        guard let exportedAt = Instant(isoText: manifest["exported_at"] as? String ?? "") else { throw ArchiveError.truncated }
-        let recordInfo = manifest["record"] as? [String: Any]
-        let expectedHash = recordInfo?["sha256"] as? String ?? ""
-        let expectedBytes = (recordInfo?["bytes"] as? NSNumber)?.intValue ?? -1
-        guard SHA256.hex(record) == expectedHash, record.count == expectedBytes else { throw ArchiveError.wrongRecordHash }
+        guard members.count == header.blobs.count else { throw ArchiveError.missingBlob }
+        return (manifest, record, header, snapshot, zip, members)
+    }
+
+    private static func decode(manifest: Data, record: Data) throws -> (Manifest, RecordSnapshot) {
+        guard manifest.count <= jsonLimit, record.count <= jsonLimit else { throw ArchiveError.archiveLimit }
+        let header = try Manifest(manifest)
+        return (header, try decodeRecord(record, header: header))
+    }
+
+    private static func decodeRecord(_ record: Data, header: Manifest) throws -> RecordSnapshot {
+        guard record.count == header.recordSize, SHA256.hex(record) == header.recordHash else { throw ArchiveError.wrongRecordHash }
         let snapshot = try RecordJSON.decode(record)
-        guard snapshot.property.id == recordID else { throw ArchiveError.danglingReference(recordID.rawValue) }
+        guard snapshot.property.id == header.recordID else { throw ArchiveError.danglingReference(header.recordID.rawValue) }
         do {
             try snapshot.validate()
         } catch let error as RecordValidationError {
             switch error.code {
-            case .duplicateIdentifier(let id):
-                throw ArchiveError.duplicateIdentifier(id.rawValue)
-            case .missingReference(_, _, let id):
-                throw ArchiveError.danglingReference(id.rawValue)
-            default:
-                throw ArchiveError.danglingReference(snapshot.property.id.rawValue)
+            case .duplicateIdentifier(let id): throw ArchiveError.duplicateIdentifier(id.rawValue)
+            case .missingReference(_, _, let id): throw ArchiveError.danglingReference(id.rawValue)
+            default: throw ArchiveError.danglingReference(snapshot.property.id.rawValue)
             }
         }
-        var blobs: [String: Data] = [:]
-        for (name, bytes) in files where name.hasPrefix("blobs/") {
-            let hash = name.split(separator: "/").last.map(String.init) ?? ""
-            let prefix = String(hash.prefix(2))
-            guard name == "blobs/sha256/\(prefix)/\(hash)", hash.count == 64 else { throw ArchiveError.unexpectedEntry }
-            guard SHA256.hex(bytes) == hash else { throw ArchiveError.alteredBlob }
-            blobs[hash] = bytes
-        }
-        let referenced = Set(snapshot.attachments.map(\.sha256))
-        if referenced.isSubset(of: Set(blobs.keys)) == false { throw ArchiveError.missingBlob }
-        if Set(blobs.keys) != referenced { throw ArchiveError.unreferencedBlob }
+        let referenced = try attachmentSizes(snapshot)
+        if !Set(referenced.keys).isSubset(of: Set(header.blobs.keys)) { throw ArchiveError.missingBlob }
+        if Set(referenced.keys) != Set(header.blobs.keys) { throw ArchiveError.unreferencedBlob }
+        guard referenced == header.blobs else { throw ArchiveError.alteredBlob }
+        return snapshot
+    }
+
+    private static func result<Blob>(
+        manifest: Data, record: Data, header: Manifest, snapshot: RecordSnapshot, blobs: [String: Blob],
+        workspace: ArchiveWorkspace? = nil
+    ) -> ArchiveRead<Blob> {
+        ArchiveRead(manifestJSON: manifest, recordJSON: record, snapshot: snapshot, blobs: blobs,
+                    fullyUnderstood: JSONText.equal(record, RecordJSON.encode(snapshot)), formatVersion: header.version,
+                    exportedAt: header.exportedAt, recordID: header.recordID, workspace: workspace)
+    }
+
+    private static func attachmentSizes(_ snapshot: RecordSnapshot) throws -> [String: UInt64] {
+        var sizes: [String: UInt64] = [:]
         for attachment in snapshot.attachments {
-            guard let bytes = blobs[attachment.sha256], Int64(bytes.count) == attachment.byteSize else {
+            guard Manifest.isHash(attachment.sha256), let size = UInt64(exactly: attachment.byteSize)
+            else { throw ArchiveError.alteredBlob }
+            if let existing = sizes.updateValue(size, forKey: attachment.sha256), existing != size {
                 throw ArchiveError.alteredBlob
             }
         }
-        let allowed: Set<String> = ["mimetype", "README.txt", "manifest.json", "record.json"]
-        for name in files.keys where allowed.contains(name) == false && name.hasPrefix("blobs/") == false {
-            throw ArchiveError.unexpectedEntry
-        }
-        return ArchiveRead(
-            manifestJSON: manifestData,
-            recordJSON: record,
-            snapshot: snapshot,
-            blobs: blobs,
-            fullyUnderstood: RecordJSON.isFullyUnderstood(record),
-            formatVersion: version,
-            exportedAt: exportedAt,
-            recordID: recordID
-        )
+        return sizes
     }
 
-    private static func manifestJSON(
-        snapshot: RecordSnapshot,
-        record: Data,
-        blobs: [String: Data],
-        exportedAt: Instant
-    ) -> Data {
-        let listed = blobs.keys.sorted().map { hash -> [String: Any] in
-            ["bytes": blobs[hash]?.count ?? 0, "sha256": hash]
+    private static func write(
+        manifest: Data, record: Data, sizes: [String: UInt64], to destination: URL, blob: (String) throws -> URL
+    ) throws {
+        guard manifest.count <= jsonLimit, record.count <= jsonLimit else { throw ArchiveError.archiveLimit }
+        // Do not expose an incomplete output even if the disk fills.
+        let workspace = try ArchiveWorkspace()
+        let partial = workspace.url.appendingPathComponent("output")
+        let reserve = UInt64(manifest.count + record.count + 1024) + UInt64(sizes.count) * 512
+        let forceZIP64 = try needsZIP64(sizes: sizes.values, overhead: reserve, entries: sizes.count + 4)
+        let zip = try StoredZip(at: partial, reading: false, forceZIP64: forceZIP64)
+        for entry in metadataEntries(manifest: manifest, record: record) { try zip.add(entry) }
+        for (hash, size) in sizes.sorted(by: { $0.key < $1.key }) {
+            let source = try blob(hash)
+            try verify(source, size: size, hash: hash)
+            try zip.addFile(source, name: blobPath(hash), size: size)
         }
-        let object: [String: Any] = [
-            "blobs": listed,
-            "exported_at": exportedAt.isoText,
-            "format": "askept-record",
-            "format_version": "1.0",
-            "generator": ["name": "AsKept for Apple platforms", "version": "0.1.0"],
-            "purpose": "backup",
-            "record": ["bytes": record.count, "path": "record.json", "sha256": SHA256.hex(record)],
-            "record_id": snapshot.property.id.rawValue,
+        try zip.finish()
+        try FileManager.default.moveItem(at: partial, to: destination)
+    }
+
+    static func needsZIP64(sizes: some Sequence<UInt64>, overhead: UInt64, entries: Int) throws -> Bool {
+        var total = overhead
+        for size in sizes {
+            let (next, overflow) = total.addingReportingOverflow(size)
+            guard !overflow, next <= Int64.max else { throw ArchiveError.archiveLimit }
+            total = next
+        }
+        return total >= UInt32.max || entries >= UInt16.max
+    }
+
+    private static func verify(_ file: URL, size: UInt64, hash: String) throws {
+        let input = try FileHandle(forReadingFrom: file)
+        defer { input.closeFile() }
+        guard try input.seekToEnd() == size else { throw ArchiveError.alteredBlob }
+        try input.seek(toOffset: 0)
+        var digest = SHA256()
+        while let chunk = try input.read(upToCount: StoredZip.chunkSize), !chunk.isEmpty { digest.update(chunk) }
+        guard digest.hexDigest() == hash else { throw ArchiveError.alteredBlob }
+    }
+
+    private static func metadataEntries(manifest: Data, record: Data) -> [StoredZip.Entry] {
+        [
+            StoredZip.Entry(name: "mimetype", data: Data(mimeType.utf8)),
+            StoredZip.Entry(name: "README.txt", data: Data(readme.utf8)),
+            StoredZip.Entry(name: "manifest.json", data: manifest),
+            StoredZip.Entry(name: "record.json", data: record),
         ]
-        return JSONText.data(from: object)
+    }
+
+    private static func blobPath(_ hash: String) -> String {
+        "blobs/sha256/\(hash.prefix(2))/\(hash)"
     }
 }

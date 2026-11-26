@@ -1,9 +1,6 @@
 import AsKeptCore
+import CoreFoundation
 import Foundation
-
-enum DecodeTrace {
-    nonisolated(unsafe) static var message = ""
-}
 
 enum RecordJSON {
     static let topLevel: Set<String> = [
@@ -26,9 +23,8 @@ enum RecordJSON {
     }
 
     static func decode(_ data: Data) throws -> RecordSnapshot {
-        let parsed = try JSONSerialization.jsonObject(with: data)
+        let parsed = try JSONText.parseUTF8(data)
         guard let object = dictionary(parsed) else {
-            DecodeTrace.message = "root \(type(of: parsed))"
             throw ArchiveError.truncated
         }
         let property = try property(dictionary(object["property"]) ?? [:])
@@ -59,12 +55,10 @@ enum RecordJSON {
         } else if let typed = value as? NSArray {
             rows = Array(typed)
         } else {
-            DecodeTrace.message = "array \(type(of: value))"
             throw ArchiveError.truncated
         }
         return try rows.map { row in
             guard let object = dictionary(row) else {
-                DecodeTrace.message = "row \(type(of: row))"
                 throw ArchiveError.truncated
             }
             return try decode(object)
@@ -107,11 +101,11 @@ enum RecordJSON {
             currencyCode: try text(object, "currency_code"),
             createdAt: try instant(object, "created_at"),
             updatedAt: try instant(object, "updated_at"),
-            kind: optional(object, "kind"),
-            address: optional(object, "address"),
-            countryCode: optional(object, "country_code"),
-            builtYear: integer(object, "built_year"),
-            notes: optional(object, "notes")
+            kind: try optional(object, "kind"),
+            address: try optional(object, "address"),
+            countryCode: try optional(object, "country_code"),
+            builtYear: try integer(object, "built_year"),
+            notes: try optional(object, "notes")
         )
     }
 
@@ -135,10 +129,10 @@ enum RecordJSON {
             name: try text(object, "name"),
             createdAt: try instant(object, "created_at"),
             updatedAt: try instant(object, "updated_at"),
-            parentID: optionalID(object, "parent_id"),
-            kind: optional(object, "kind"),
-            sortOrder: integer(object, "sort_order") ?? 0,
-            notes: optional(object, "notes")
+            parentID: try optionalID(object, "parent_id"),
+            kind: try optional(object, "kind"),
+            sortOrder: try integer(object, "sort_order") ?? 0,
+            notes: try optional(object, "notes")
         )
     }
 
@@ -162,10 +156,10 @@ enum RecordJSON {
             name: try text(object, "name"),
             createdAt: try instant(object, "created_at"),
             updatedAt: try instant(object, "updated_at"),
-            parentID: optionalID(object, "parent_id"),
-            kind: optional(object, "kind"),
-            sortOrder: integer(object, "sort_order") ?? 0,
-            notes: optional(object, "notes")
+            parentID: try optionalID(object, "parent_id"),
+            kind: try optional(object, "kind"),
+            sortOrder: try integer(object, "sort_order") ?? 0,
+            notes: try optional(object, "notes")
         )
     }
 
@@ -202,14 +196,14 @@ enum RecordJSON {
             updatedAt: try instant(object, "updated_at"),
             kind: try vocabulary(object, "kind"),
             status: try vocabulary(object, "status"),
-            parentID: optionalID(object, "parent_id"),
-            manufacturer: optional(object, "manufacturer"),
-            model: optional(object, "model"),
-            serialNumber: optional(object, "serial_number"),
-            replacedByID: optionalID(object, "replaced_by_id"),
-            notes: optional(object, "notes"),
-            spaceIDs: strings(object["space_ids"]).compactMap(EntityID.init),
-            systemIDs: strings(object["system_ids"]).compactMap(EntityID.init),
+            parentID: try optionalID(object, "parent_id"),
+            manufacturer: try optional(object, "manufacturer"),
+            model: try optional(object, "model"),
+            serialNumber: try optional(object, "serial_number"),
+            replacedByID: try optionalID(object, "replaced_by_id"),
+            notes: try optional(object, "notes"),
+            spaceIDs: try identifiers(object["space_ids"]),
+            systemIDs: try identifiers(object["system_ids"]),
             specs: specs
         )
     }
@@ -223,7 +217,7 @@ enum RecordJSON {
             id: try id(object, "id"),
             label: try text(object, "label"),
             value: try text(object, "value"),
-            sortOrder: integer(object, "sort_order") ?? 0
+            sortOrder: try integer(object, "sort_order") ?? 0
         )
     }
 
@@ -250,13 +244,13 @@ enum RecordJSON {
             name: try text(object, "name"),
             createdAt: try instant(object, "created_at"),
             updatedAt: try instant(object, "updated_at"),
-            organization: optional(object, "organization"),
-            role: optional(object, "role"),
-            phone: optional(object, "phone"),
-            email: optional(object, "email"),
-            website: optional(object, "website"),
-            address: optional(object, "address"),
-            notes: optional(object, "notes")
+            organization: try optional(object, "organization"),
+            role: try optional(object, "role"),
+            phone: try optional(object, "phone"),
+            email: try optional(object, "email"),
+            website: try optional(object, "website"),
+            address: try optional(object, "address"),
+            notes: try optional(object, "notes")
         )
     }
 
@@ -286,10 +280,10 @@ enum RecordJSON {
             createdAt: try instant(object, "created_at"),
             updatedAt: try instant(object, "updated_at"),
             eventKind: try vocabulary(object, "event_kind"),
-            leadDays: integer(object, "lead_days") ?? 0,
-            instructions: optional(object, "instructions"),
-            contactID: optionalID(object, "contact_id"),
-            isActive: (object["is_active"] as? NSNumber)?.boolValue ?? true
+            leadDays: try integer(object, "lead_days") ?? 0,
+            instructions: try optional(object, "instructions"),
+            contactID: try optionalID(object, "contact_id"),
+            isActive: try active(object["is_active"])
         )
     }
 
@@ -315,10 +309,12 @@ enum RecordJSON {
 
     private static func event(_ object: [String: Any]) throws -> Event {
         var cost: Money?
-        if let money = dictionary(object["cost"]) {
-            let minor = (money["minor_units"] as? NSNumber)?.int64Value ?? 0
-            let code = money["currency_code"] as? String ?? ""
-            cost = Money(minorUnits: minor, currencyCode: code)
+        if let value = object["cost"] {
+            guard let money = dictionary(value), let minor = exactInteger(money["minor_units"]),
+                  let code = money["currency_code"] as? String,
+                  let decoded = Money(minorUnits: minor, currencyCode: code)
+            else { throw ArchiveError.invalidRecord }
+            cost = decoded
         }
         return Event(
             id: try id(object, "id"),
@@ -328,11 +324,11 @@ enum RecordJSON {
             subject: try subject(object["subject"]),
             createdAt: try instant(object, "created_at"),
             updatedAt: try instant(object, "updated_at"),
-            ruleID: optionalID(object, "rule_id"),
-            contactID: optionalID(object, "contact_id"),
+            ruleID: try optionalID(object, "rule_id"),
+            contactID: try optionalID(object, "contact_id"),
             cost: cost,
-            notes: optional(object, "notes"),
-            origin: (try? vocabulary(object, "origin")) ?? .Origin.manual
+            notes: try optional(object, "notes"),
+            origin: try origin(object)
         )
     }
 
@@ -357,11 +353,11 @@ enum RecordJSON {
             componentID: try id(object, "component_id"),
             createdAt: try instant(object, "created_at"),
             updatedAt: try instant(object, "updated_at"),
-            provider: optional(object, "provider"),
-            startsOn: optionalPartial(object, "starts_on"),
-            endsOn: optionalPartial(object, "ends_on"),
-            terms: optional(object, "terms"),
-            contactID: optionalID(object, "contact_id")
+            provider: try optional(object, "provider"),
+            startsOn: try optionalPartial(object, "starts_on"),
+            endsOn: try optionalPartial(object, "ends_on"),
+            terms: try optional(object, "terms"),
+            contactID: try optionalID(object, "contact_id")
         )
     }
 
@@ -385,19 +381,20 @@ enum RecordJSON {
     }
 
     private static func attachment(_ object: [String: Any]) throws -> Attachment {
-        Attachment(
+        guard let byteSize = exactInteger(object["byte_size"]), byteSize >= 0 else { throw ArchiveError.invalidRecord }
+        return Attachment(
             id: try id(object, "id"),
             sha256: try text(object, "sha256"),
-            byteSize: (object["byte_size"] as? NSNumber)?.int64Value ?? 0,
+            byteSize: byteSize,
             mediaType: try text(object, "media_type"),
             filename: try text(object, "filename"),
             createdAt: try instant(object, "created_at"),
             updatedAt: try instant(object, "updated_at"),
             kind: try vocabulary(object, "kind"),
-            origin: (try? vocabulary(object, "origin")) ?? .Origin.manual,
-            title: optional(object, "title"),
-            documentDate: optionalPartial(object, "document_date"),
-            notes: optional(object, "notes"),
+            origin: try origin(object),
+            title: try optional(object, "title"),
+            documentDate: try optionalPartial(object, "document_date"),
+            notes: try optional(object, "notes"),
             links: try array(object["links"], link)
         )
     }
@@ -439,7 +436,6 @@ enum RecordJSON {
 
     private static func subject(_ value: Any?) throws -> SubjectRef {
         guard let object = dictionary(value), let type = object["type"] as? String else {
-            DecodeTrace.message = "subject \(String(describing: value))"
             throw ArchiveError.truncated
         }
         switch type {
@@ -476,12 +472,10 @@ enum RecordJSON {
     }
 
     private static func scheduleText(_ value: Any?) throws -> String {
-        guard let value else { throw ArchiveError.truncated }
-        if let text = value as? String { return text }
-        guard JSONSerialization.isValidJSONObject(value),
-              let data = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]) else {
-            throw ArchiveError.truncated
+        guard let value = dictionary(value), let type = value["type"] as? String, !type.isEmpty else {
+            throw ArchiveError.invalidRecord
         }
+        let data = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
         let parsed = Schedule(jsonText: String(decoding: data, as: UTF8.self))
         return parsed.jsonText
     }
@@ -496,14 +490,14 @@ enum RecordJSON {
 
     private static func text(_ object: [String: Any], _ key: String) throws -> String {
         guard let value = object[key] as? String else {
-            DecodeTrace.message = "missing \(key); keys \(object.keys.sorted())"
             throw ArchiveError.truncated
         }
         return value
     }
 
-    private static func optional(_ object: [String: Any], _ key: String) -> String? {
-        object[key] as? String
+    private static func optional(_ object: [String: Any], _ key: String) throws -> String? {
+        guard object[key] != nil else { return nil }
+        return try text(object, key)
     }
 
     private static func id(_ object: [String: Any], _ key: String) throws -> EntityID {
@@ -511,13 +505,13 @@ enum RecordJSON {
         return value
     }
 
-    private static func optionalID(_ object: [String: Any], _ key: String) -> EntityID? {
-        (object[key] as? String).flatMap(EntityID.init)
+    private static func optionalID(_ object: [String: Any], _ key: String) throws -> EntityID? {
+        guard object[key] != nil else { return nil }
+        return try id(object, key)
     }
 
     private static func instant(_ object: [String: Any], _ key: String) throws -> Instant {
         guard let value = Instant(isoText: try text(object, key)) else {
-            DecodeTrace.message = "instant \(key) \(object[key] ?? "")"
             throw ArchiveError.truncated
         }
         return value
@@ -525,29 +519,56 @@ enum RecordJSON {
 
     private static func partial(_ object: [String: Any], _ key: String) throws -> PartialDate {
         guard let value = PartialDate(isoText: try text(object, key)) else {
-            DecodeTrace.message = "partial \(key) \(object[key] ?? "")"
             throw ArchiveError.truncated
         }
         return value
     }
 
-    private static func optionalPartial(_ object: [String: Any], _ key: String) -> PartialDate? {
-        (object[key] as? String).flatMap(PartialDate.init(isoText:))
+    private static func optionalPartial(_ object: [String: Any], _ key: String) throws -> PartialDate? {
+        guard object[key] != nil else { return nil }
+        return try partial(object, key)
     }
 
     private static func vocabulary(_ object: [String: Any], _ key: String) throws -> Vocabulary {
         guard let value = Vocabulary(try text(object, key)) else {
-            DecodeTrace.message = "vocabulary \(key)"
             throw ArchiveError.truncated
         }
         return value
     }
 
-    private static func integer(_ object: [String: Any], _ key: String) -> Int? {
-        (object[key] as? NSNumber)?.intValue
+    private static func integer(_ object: [String: Any], _ key: String) throws -> Int? {
+        guard let value = object[key] else { return nil }
+        guard let integer = exactInteger(value), let result = Int(exactly: integer) else {
+            throw ArchiveError.invalidRecord
+        }
+        return result
     }
 
-    private static func strings(_ value: Any?) -> [String] {
-        value as? [String] ?? []
+    private static func exactInteger(_ value: Any?) -> Int64? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+              !["f", "d"].contains(String(cString: number.objCType)) else { return nil }
+        return Int64(number.stringValue)
+    }
+
+    private static func active(_ value: Any?) throws -> Bool {
+        guard let value else { return true }
+        guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else {
+            throw ArchiveError.invalidRecord
+        }
+        return number.boolValue
+    }
+
+    private static func origin(_ object: [String: Any]) throws -> Vocabulary {
+        guard object["origin"] != nil else { return .Origin.manual }
+        return try vocabulary(object, "origin")
+    }
+
+    private static func identifiers(_ value: Any?) throws -> [EntityID] {
+        guard let value else { return [] }
+        guard let values = value as? [String] else { throw ArchiveError.invalidRecord }
+        return try values.map {
+            guard let id = EntityID($0) else { throw ArchiveError.invalidRecord }
+            return id
+        }
     }
 }

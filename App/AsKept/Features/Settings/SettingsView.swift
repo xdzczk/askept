@@ -16,9 +16,9 @@ struct SettingsView: View {
     @State private var passphrase = ""
     @State private var confirm = ""
     @State private var preparing = false
-    @State private var exportData: Data?
-    @State private var showExporter = false
-    @State private var exportName = "AsKept.askept"
+    #if !os(macOS)
+    @State private var exportFile: ExportFile?
+    #endif
     @State private var message: String?
     @Environment(\.dismiss) private var dismiss
 
@@ -86,17 +86,14 @@ struct SettingsView: View {
                 }
             }
         }
-        .fileExporter(
-            isPresented: $showExporter,
-            document: ByteFile(data: exportData ?? Data()),
-            contentType: RecordDocument.contentType,
-            defaultFilename: exportName
-        ) { result in
-            if case .success = result, let id = library.selectedID {
-                ExportLog.remember(id, at: environment.clock.now())
+        #if !os(macOS)
+        .sheet(item: $exportFile) { file in
+            CopyExportPicker(file: file) { saved in
+                if saved { ExportLog.remember(file.recordID, at: environment.clock.now()) }
+                exportFile = nil
             }
-            exportData = nil
         }
+        #endif
     }
 
     private var lastCopyText: String? {
@@ -120,10 +117,14 @@ struct SettingsView: View {
         preparing = true
         defer { preparing = false }
         do {
-            let name = library.records.first { $0.id == library.selectedID }?.name ?? "AsKept"
-            exportName = RecordDocument.filename(for: name)
-            exportData = try await library.exportSelected(passphrase: encryptCopy ? passphrase : nil)
-            showExporter = true
+            let file = try await library.exportSelected(passphrase: encryptCopy ? passphrase : nil)
+            #if os(macOS)
+            if try await CopySavePanel.save(file) {
+                ExportLog.remember(file.recordID, at: environment.clock.now())
+            }
+            #else
+            exportFile = file
+            #endif
         } catch {
             message = Phrasing.message(for: error)
         }

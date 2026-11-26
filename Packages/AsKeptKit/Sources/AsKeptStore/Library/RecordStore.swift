@@ -25,6 +25,8 @@ public final class RecordStore: Sendable {
     // Tests inspect SQLite directly. Production callers hold the connection for each operation.
     var queue: DatabaseQueue { connection.withLock { $0.queue! } }
 
+    var isOpen: Bool { connection.withLock { $0.queue != nil } }
+
     func withConnection<T>(_ operation: (DatabaseQueue) throws -> T) throws -> T {
         try connection.withLock { state in
             guard let queue = state.queue else { throw StoreError.recordChanged }
@@ -361,9 +363,17 @@ public final class RecordStore: Sendable {
         attachment: Attachment,
         now: Instant
     ) throws -> Attachment {
+        try attachFile(attachment) { try BlobStore.ingest(recordDirectory: directory, bytes: bytes, now: now) }
+    }
+
+    public func attachFile(source: URL, attachment: Attachment, now: Instant) throws -> Attachment {
+        try attachFile(attachment) { try BlobStore.ingest(recordDirectory: directory, source: source, now: now) }
+    }
+
+    private func attachFile(_ attachment: Attachment, ingest: () throws -> StoredBlob) throws -> Attachment {
         try requireEditable()
         return try withConnection { queue in
-            let stored = try BlobStore.ingest(recordDirectory: directory, bytes: bytes, now: now)
+            let stored = try ingest()
             var row = attachment
             row.sha256 = stored.sha256
             row.byteSize = stored.byteSize
@@ -390,11 +400,33 @@ public final class RecordStore: Sendable {
     }
 
     public func heldDocuments() throws -> HeldDocuments? {
+        try withConnection { _ in try readHeldDocuments() }
+    }
+
+    public func withCopySource<T>(
+        _ use: (RecordSnapshot, HeldDocuments?, (String) throws -> URL) throws -> T
+    ) throws -> T {
+        try withConnection { queue in
+            let snapshot = try queue.read(SnapshotReader.read)
+            let known = Set(snapshot.attachments.map(\.sha256))
+            return try use(snapshot, readHeldDocuments()) { hash in
+                guard known.contains(hash) else { throw StoreError.notFound }
+                return BlobStore.location(recordDirectory: directory, sha256: hash)
+            }
+        }
+    }
+
+    private func readHeldDocuments() throws -> HeldDocuments? {
         guard isHeld else { return nil }
-        return try withConnection { _ in
-            let held = directory.appendingPathComponent("held", isDirectory: true)
-            return HeldDocuments(record: try Data(contentsOf: held.appendingPathComponent("record.json")),
-                                 manifest: try Data(contentsOf: held.appendingPathComponent("manifest.json")))
+        let held = directory.appendingPathComponent("held", isDirectory: true)
+        return HeldDocuments(record: try Data(contentsOf: held.appendingPathComponent("record.json")),
+                             manifest: try Data(contentsOf: held.appendingPathComponent("manifest.json")))
+    }
+
+    func finalizeHeldDatabase() throws {
+        try withConnection { queue in
+            let mode = try queue.inDatabase { try String.fetchOne($0, sql: "PRAGMA journal_mode = DELETE") }
+            guard mode == "delete" else { throw StoreError.corruptRecord("Could not finalize the held database.") }
         }
     }
 
@@ -420,7 +452,7 @@ public final class RecordStore: Sendable {
     }
 
     public func maintenance(for snapshot: RecordSnapshot) -> RecordMaintenance? {
-        guard mode == .editable, connection.withLock({ $0.queue != nil }) else { return nil }
+        guard mode == .editable, isOpen else { return nil }
         return RecordMaintenance(snapshot: snapshot)
     }
 

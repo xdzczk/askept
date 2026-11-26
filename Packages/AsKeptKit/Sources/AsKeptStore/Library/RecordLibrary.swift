@@ -41,6 +41,7 @@ public final class RecordLibrary: Sendable {
             let directory = directory(for: id)
             guard FileManager.default.fileExists(atPath: directory.path) else { throw StoreError.notFound }
             let store = try open(id, cache: &cache)
+            try store.requireEditable()
             try store.retire {
                 try FileManager.default.removeItem(at: directory)
             }
@@ -71,25 +72,26 @@ public final class RecordLibrary: Sendable {
         try files.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { do { try files.removeItem(at: staging) } catch {} }
 
-        try checkpoint?.checkpoint("database")
         for folder in ["blobs", "backups"] {
             try files.createDirectory(at: staging.appendingPathComponent(folder, isDirectory: true), withIntermediateDirectories: false)
         }
         let stagedStore = try RecordStore(directory: staging)
+        try checkpoint?.checkpoint("database")
+        try stagedStore.importSnapshot(snapshot, fromArchive: true, checkpoint: checkpoint)
         try checkpoint?.checkpoint("snapshot")
-        try stagedStore.importSnapshot(snapshot, fromArchive: true)
-        try checkpoint?.checkpoint("blobs")
         try ingestBlobs(staging)
+        try checkpoint?.checkpoint("blobs")
         if let held {
-            try checkpoint?.checkpoint("held")
             let directory = staging.appendingPathComponent("held", isDirectory: true)
             try files.createDirectory(at: directory, withIntermediateDirectories: false)
             try held.record.write(to: directory.appendingPathComponent("record.json"))
+            try checkpoint?.checkpoint("held")
             try held.manifest.write(to: directory.appendingPathComponent("manifest.json"))
+            try stagedStore.finalizeHeldDatabase()
         }
         let verification = try stagedStore.verify()
         guard verification.integrityOK, verification.foreignKeysOK, verification.damagedTitles.isEmpty,
-              try stagedStore.snapshot().property.id == snapshot.property.id
+              try stagedStore.snapshot() == SnapshotReader.canonical(snapshot)
         else { throw StoreError.corruptRecord("The staged record did not verify.") }
 
         let id = snapshot.property.id
@@ -127,7 +129,7 @@ public final class RecordLibrary: Sendable {
     private func open(_ id: EntityID, cache: inout [String: WeakStore]) throws -> RecordStore {
         let directory = directory(for: id)
         let path = directory.path
-        if let store = cache[path]?.value {
+        if let store = cache[path]?.value, store.isOpen {
             try store.checkSchema()
             return store
         }

@@ -34,6 +34,7 @@ final class PropertyScreenModel {
                 for try await next in store.snapshots() {
                     snapshot = next
                 }
+                if !Task.isCancelled { snapshot = nil }
             } catch {
                 errorMessage = Phrasing.message(for: error)
             }
@@ -327,7 +328,7 @@ final class PropertyScreenModel {
         return (try? await Task.detached { try store.search(text) }.value) ?? []
     }
 
-    func attach(bytes: Data, filename: String, title: String) async throws {
+    func attach(from source: URL, filename: String, title: String) async throws {
         let now = clock.now()
         let row = Attachment(
             id: identifiers.next(),
@@ -339,7 +340,7 @@ final class PropertyScreenModel {
             updatedAt: now,
             title: title
         )
-        try await write { _ = try $0.attachFile(bytes: bytes, attachment: row, now: now) }
+        try await write { _ = try $0.attachFile(source: source, attachment: row, now: now) }
     }
 
     func today() -> CivilDate? {

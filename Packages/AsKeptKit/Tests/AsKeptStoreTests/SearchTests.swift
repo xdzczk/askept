@@ -35,5 +35,14 @@ import Testing
     let rule = try #require(try store.snapshot().maintenanceRules.first)
     #expect(throws: StoreError.held) { try store.ruleStatus(rule.id, today: DemoProperty.referenceToday) }
     #expect(throws: StoreError.held) { try store.deleteEvent(try #require(store.snapshot().events.first).id) }
-    #expect(try store.garbageCollect(now: Instant(isoText: "2026-11-01T00:00:00.000Z")!) == [])
+    let snapshot = try store.snapshot()
+    let attachment = try #require(snapshot.attachments.first)
+    #expect(throws: StoreError.held) { try store.importSnapshot(snapshot) }
+    #expect(throws: StoreError.held) { try store.rebuildSearchIndex() }
+    #expect(throws: StoreError.held) { try library.delete(archive.recordID) }
+    #expect(throws: StoreError.held) {
+        try store.attachFile(bytes: Data("must not be stored".utf8), attachment: attachment, now: fixedNow())
+    }
+    #expect(try store.search("pinki").contains { $0.title == "Brīvības nams" })
+    #expect(try store.garbageCollect(now: fixedNow()) == [])
 }

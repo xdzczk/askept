@@ -237,8 +237,7 @@ struct DocumentsView: View {
                 let accessed = url.startAccessingSecurityScopedResource()
                 defer { if accessed { url.stopAccessingSecurityScopedResource() } }
                 do {
-                    let data = try Data(contentsOf: url)
-                    try await property.attach(bytes: data, filename: url.lastPathComponent, title: url.deletingPathExtension().lastPathComponent)
+                    try await property.attach(from: url, filename: url.lastPathComponent, title: url.deletingPathExtension().lastPathComponent)
                 } catch {
                     message = Phrasing.message(for: error)
                 }

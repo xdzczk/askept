@@ -26,11 +26,15 @@ enum Phrasing {
             switch archive {
             case .newerMajor(let version):
                 return "This file is format \(version). This version of AsKept will not open it."
+            case .archiveLimit:
+                return "The copy exceeds this version’s archive metadata limits."
+            case .invalidManifest:
+                return "The copy’s manifest is invalid."
             case .wrongRecordHash, .alteredBlob, .missingBlob, .truncated:
                 return "This file is damaged and was not imported."
-            case .unreferencedBlob, .unexpectedEntry, .pathTraversal:
+            case .unreferencedBlob, .unexpectedEntry, .duplicateEntry, .pathTraversal:
                 return "This file is not an AsKept record."
-            case .duplicateIdentifier, .danglingReference:
+            case .invalidRecord, .duplicateIdentifier, .danglingReference:
                 return "This file's record does not hold together, so it was not imported."
             }
         }

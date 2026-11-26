@@ -9,8 +9,8 @@ Facts checked while writing (so the executing agent does not need to re-verify t
 
 - Local toolchain: Xcode 27.2, Swift 6.4.2, system SQLite 3.54.
 - GRDB 7.12.0 (released 1 November 2026, MIT) requires Swift 6.1+, enables FTS5 by default, and uses the system SQLite. Its Linux support is contributor-maintained and untested upstream. Using SQLCipher with Swift Package Manager requires forking GRDB.
-- ZIPFoundation 0.9.20 (MIT) is still pre-1.0 and its last release was September 2025.
-- Swift Crypto 5.1.2 (Apache-2.0) provides ChaChaPoly, SHA-256, HMAC and HKDF through `Crypto`, and scrypt through `CryptoExtras`. Version 5.1.2 fixes upstream enforcement of the scrypt memory limit.
+- V1 uses miniz 3.1.1 (MIT) for streaming ZIP64 reads and writes. The released C source is vendored so the same ZIP implementation builds on iOS, macOS, and Linux. It exposes physical entry offsets, local header validation, and streaming CRC verification required by section G.
+- Swift Crypto 5.1.2 (Apache-2.0) provides ChaChaPoly, SHA-256, HMAC and HKDF through `Crypto`, and scrypt through `CryptoExtras`. Version 5.1.2 fixes upstream enforcement of the scrypt memory limit. This dependency raises the package toolchain minimum to Swift 6.2.
 - The age v1 file format specifies a passphrase mode: scrypt key wrapping, then ChaCha20-Poly1305 over 64 KiB chunks.
 - Open-Meteo's free API is for non-commercial use only, and its server logs may hold coordinates for 90 days.
 - On the system SQLite, `STRICT` tables, the exclusive-subject `CHECK` used below, and FTS5 with `unicode61 remove_diacritics 2` (a search for `pinki` finds `Piņķi`) behave as this plan assumes. The byte order of stored partial-date text equals the timeline sort key defined in section D.
@@ -89,7 +89,7 @@ One local Swift package, `Packages/AsKeptKit`, with four library targets, plus a
 | --- | --- | --- |
 | `AsKeptCore` | Domain types, civil-date arithmetic, identifiers, validation, the maintenance engine, the notification planner, the in-memory `RecordSnapshot`. Pure functions and value types. | Foundation, Swift Crypto for content hashes |
 | `AsKeptStore` | SQLite schema and migrations, record library (one directory per property), read queries, the write API, search index, blob store. | `AsKeptCore`, GRDB |
-| `AsKeptArchive` | `.askept` reading and writing: manifest, `record.json` codec and version upgrades, ZIP container, verification, import hardening. Binary age encryption. | `AsKeptCore`, ZIPFoundation, Swift Crypto |
+| `AsKeptArchive` | `.askept` reading and writing: manifest, `record.json` codec and version upgrades, ZIP container, verification, import hardening. Binary age encryption. | `AsKeptCore`, miniz, Swift Crypto |
 | `AsKeptFixtures` | The demo property, built from Core types with fixed identifiers and dates. | `AsKeptCore` |
 | `AsKept` (app target) | SwiftUI views, navigation, view models, file and photo pickers, Quick Look, notifications adapter, phrasing and localisation. | all of the above; never GRDB |
 
@@ -165,7 +165,7 @@ Licensing split, in three parts:
 
 | What | Licence | Where it is stated |
 | --- | --- | --- |
-| Source code, including `spec/tools/` | The Unlicense | Root `LICENSE` |
+| AsKept source code, including `spec/tools/` | The Unlicense | Root `LICENSE` |
 | The As-Kept Record Specification: text, JSON Schemas, test vectors, example archives | CC0 1.0 | `spec/LICENSE` |
 | The AsKept name, logo, application icon, official artwork, and other brand assets | Not licensed; all rights reserved | `Branding/LICENSE` and `TRADEMARKS.md` |
 
@@ -832,7 +832,7 @@ My-Home.askept
 └── blobs/sha256/ab/abcdef…  original bytes, stored uncompressed
 ```
 
-Rules: ZIP64 when needed; no ZIP-level encryption; no symbolic links; no entries other than those above.
+Rules: ZIP64 when needed; stored entries throughout; no ZIP-level encryption, data descriptors, symbolic links, or entries other than those above. Writers populate local headers and readers verify them against the central directory. See the format specification for the reader’s metadata limits.
 
 ### Manifest
 
@@ -1433,7 +1433,7 @@ On decision 9: this is about wording, not scope. Before sync, the Mac and the iP
 ### Risks
 
 1. **Schedule semantics may surprise in practice.** The acceptance-period rule is deterministic and cannot skip a cycle, but the early-window preset is a judgement that has not met real habits. If it is wrong, it is wrong in the visible direction: an item stays due until the window is widened or the occurrence is skipped. The completion-anchored rule has one known surprise of its own: a completion backfilled in front of an existing skip makes that skip count against the new dates (section E). Mitigation: the value is stored on each rule, so changing the preset later affects only new rules; the Log Maintenance screen shows the resulting date before saving; and the spec stays in draft until after M10's real use.
-2. **ZIPFoundation is pre-1.0 and releases slowly.** Mitigation: it is used behind one small internal interface and only for a narrow subset of ZIP; replacing it with a few hundred lines of our own reader and writer is feasible.
+2. **ZIP64 handling.** The miniz source is pinned and accessed through a small wrapper. Tests cover ordinary ZIP, the 16-bit entry count limit, and synthetic directory metadata above 4 GiB. The reader bounds the central directory before parsing untrusted metadata.
 3. **scrypt resources.** Swift Crypto 5.1.2 provides the maintained implementation. AsKept produces work factor 18 and reads factors 1 through 18. With age’s fixed `r = 8` and `p = 1`, factor 18 needs 256 MiB for the main allocation and matches the reference CLI default. The importer validates the factor before deriving the key and sets a 257 MiB KDF budget. It runs one derivation at a time. A file using a higher factor must be decrypted on a machine with enough memory before it can be imported.
 4. **SwiftUI on the Mac.** Dense lists and multi-column layouts sometimes need AppKit interop. Accept targeted bridging; do not let it change the architecture.
 5. **Scope pressure.** The most likely way this project fails is by starting sync, weather, or import intelligence before M8 is done. Export and restore is the feature that makes it safe to depend on the rest.

@@ -36,17 +36,30 @@ import Testing
     recordInfo["sha256"] = SHA256.hex(heldRecord)
     recordInfo["bytes"] = heldRecord.count
     manifest["record"] = recordInfo
-    let held = AsKeptArchive.reexport(manifest: JSONText.data(from: manifest), record: heldRecord, blobs: read.blobs)
+    let held = try AsKeptArchive.reexport(manifest: JSONText.data(from: manifest), record: heldRecord, blobs: read.blobs)
     try held.write(to: examples.appendingPathComponent("forward-compat/newer-minor-held.askept"))
     manifest["format_version"] = "99.0"
-    let major = AsKeptArchive.reexport(manifest: JSONText.data(from: manifest), record: heldRecord, blobs: read.blobs)
+    let major = try AsKeptArchive.reexport(manifest: JSONText.data(from: manifest), record: heldRecord, blobs: read.blobs)
     try major.write(to: examples.appendingPathComponent("forward-compat/newer-major.askept"))
     let understood = try understoodMinorArchive()
     try understood.write(to: examples.appendingPathComponent("forward-compat/newer-minor-understood.askept"))
 }
 
 @Test func keepingBothRemapsEveryIdentifierAndKeepsBlobHashes() throws {
-    let snapshot = DemoProperty.make()
+    var snapshot = DemoProperty.make()
+    snapshot.spaces[1].parentID = snapshot.spaces[0].id
+    snapshot.systems[1].parentID = snapshot.systems[0].id
+    snapshot.warranties[0].contactID = snapshot.contacts[0].id
+    let newLink = try #require(EntityID("00000000-0000-7000-8000-000000009999"))
+    snapshot.attachments[0].links.append(AttachmentLink(id: newLink, target: .system(snapshot.systems[0].id)))
+    let subjects: [SubjectRef] = [.space(snapshot.spaces[1].id), .system(snapshot.systems[1].id), .property]
+    for (index, subject) in subjects.enumerated() {
+        let rule = snapshot.maintenanceRules[index].id
+        snapshot.maintenanceRules[index].subject = subject
+        for event in snapshot.events.indices where snapshot.events[event].ruleID == rule {
+            snapshot.events[event].subject = subject
+        }
+    }
     var first = SequentialIDGenerator(start: 10_000)
     var second = SequentialIDGenerator(start: 20_000)
     let clone = try IdentifierRemap.clone(snapshot, generator: &first)
@@ -134,7 +147,7 @@ private func identifiers(_ snapshot: RecordSnapshot) -> [EntityID] {
     return ids
 }
 
-private func rewrite(_ read: ArchiveRead, manifest: [String: Any], record: Data, blobs: [String: Data]) throws -> Data {
+private func rewrite(_ read: ArchiveRead<Data>, manifest: [String: Any], record: Data, blobs: [String: Data]) throws -> Data {
     var manifest = manifest
     var recordInfo = manifest["record"] as? [String: Any] ?? [:]
     recordInfo["sha256"] = SHA256.hex(record)
@@ -150,7 +163,7 @@ private func rewrite(_ read: ArchiveRead, manifest: [String: Any], record: Data,
     for hash in blobs.keys.sorted() {
         entries.append(StoredZipProbe.Entry(name: "blobs/sha256/\(hash.prefix(2))/\(hash)", data: blobs[hash] ?? Data()))
     }
-    return StoredZipProbe.archive(entries)
+    return try StoredZipProbe.archive(entries)
 }
 
 /// Test access to internal archive pieces. The types stay internal; these wrappers are in the test module via @testable.
@@ -166,7 +179,242 @@ enum JSONTextProbe {
 
 enum StoredZipProbe {
     struct Entry { var name: String; var data: Data }
-    static func archive(_ entries: [Entry]) -> Data {
-        StoredZip.archive(entries.map { StoredZip.Entry(name: $0.name, data: $0.data) })
+    static func archive(_ entries: [Entry]) throws -> Data {
+        try StoredZip.archive(entries.map { StoredZip.Entry(name: $0.name, data: $0.data) })
     }
 }
+
+@Test(arguments: [
+    "missing-blob", "altered-blob", "undeclared-blob", "declared-size", "manifest-format", "record-path",
+    "path-traversal", "duplicate-entry", "duplicate-entity", "dangling-reference", "malformed-version",
+    "newer-major", "invalid-export-date", "bad-mimetype-order", "missing-readme", "boolean-byte-count",
+])
+func malformedArchiveIsRefused(_ fault: String) throws {
+    let snapshot = DemoProperty.make()
+    let original = try AsKeptArchive.read(AsKeptArchive.export(
+        snapshot: snapshot, blobs: DemoProperty.blobs, exportedAt: archiveTestInstant
+    ))
+    var manifest = try #require(try JSONSerialization.jsonObject(with: original.manifestJSON) as? [String: Any])
+    var record = try #require(try JSONSerialization.jsonObject(with: original.recordJSON) as? [String: Any])
+    var blobs = original.blobs
+    let hash = try #require(blobs.keys.sorted().first)
+    var extra: [StoredZip.Entry] = []
+    var appendMime = false
+    var appendReadme = true
+    let expected: ArchiveError
+    switch fault {
+    case "missing-blob":
+        blobs.removeValue(forKey: hash)
+        expected = .missingBlob
+    case "altered-blob":
+        var bytes = try #require(blobs[hash])
+        bytes[bytes.startIndex] ^= 1
+        blobs[hash] = bytes
+        expected = .alteredBlob
+    case "undeclared-blob":
+        let bytes = Data("undeclared".utf8)
+        blobs[SHA256.hex(bytes)] = bytes
+        expected = .unreferencedBlob
+    case "declared-size", "boolean-byte-count":
+        var declared = try #require(manifest["blobs"] as? [[String: Any]])
+        declared[0]["bytes"] = fault == "declared-size" ? 1 as Any : true as Any
+        manifest["blobs"] = declared
+        expected = fault == "declared-size" ? .alteredBlob : .invalidManifest
+    case "manifest-format":
+        manifest["format"] = "other"
+        expected = .invalidManifest
+    case "record-path":
+        manifest["record"] = ["path": "other.json"]
+        expected = .invalidManifest
+    case "path-traversal":
+        extra = [StoredZip.Entry(name: "safe/path", data: Data([1]))]
+        expected = .pathTraversal
+    case "duplicate-entry":
+        extra = [StoredZip.Entry(name: "README.txt", data: Data([1]))]
+        expected = .duplicateEntry
+    case "duplicate-entity":
+        var spaces = try #require(record["spaces"] as? [[String: Any]])
+        let first = try #require(spaces.first)
+        spaces.append(first)
+        record["spaces"] = spaces
+        expected = .duplicateIdentifier(try #require(first["id"] as? String))
+    case "dangling-reference":
+        let missing = "00000000-0000-7000-8000-000000090000"
+        var spaces = try #require(record["spaces"] as? [[String: Any]])
+        spaces[0]["parent_id"] = missing
+        record["spaces"] = spaces
+        expected = .danglingReference(missing)
+    case "malformed-version":
+        manifest["format_version"] = "1..0"
+        expected = .invalidManifest
+    case "invalid-export-date":
+        manifest["exported_at"] = "2026-02-29T00:00:00.000Z"
+        expected = .invalidManifest
+    case "bad-mimetype-order":
+        appendMime = true
+        expected = .unexpectedEntry
+    case "missing-readme":
+        appendReadme = false
+        expected = .unexpectedEntry
+    default:
+        manifest["format_version"] = "99.0"
+        expected = .newerMajor("99.0")
+    }
+    let document = JSONText.data(from: record)
+    var declaration = try #require(manifest["record"] as? [String: Any])
+    declaration["sha256"] = SHA256.hex(document)
+    declaration["bytes"] = document.count
+    manifest["record"] = declaration
+    let mime = StoredZip.Entry(name: "mimetype", data: Data(AsKeptArchive.mimeType.utf8))
+    var entries = appendMime ? [] : [mime]
+    if appendReadme { entries.append(StoredZip.Entry(name: "README.txt", data: Data(AsKeptArchive.readme.utf8))) }
+    entries.append(StoredZip.Entry(name: "manifest.json", data: JSONText.data(from: manifest)))
+    entries.append(StoredZip.Entry(name: "record.json", data: document))
+    for (hash, bytes) in blobs.sorted(by: { $0.key < $1.key }) {
+        entries.append(StoredZip.Entry(name: "blobs/sha256/\(hash.prefix(2))/\(hash)", data: bytes))
+    }
+    if appendMime { entries.append(mime) }
+    entries += extra
+    var damaged = try StoredZip.archive(entries)
+    if fault == "path-traversal" {
+        let original = Data("safe/path".utf8)
+        let traversal = Data("../escape".utf8)
+        while let range = damaged.range(of: original) { damaged.replaceSubrange(range, with: traversal) }
+    }
+    #expect(throws: expected) { try AsKeptArchive.read(damaged) }
+    if let folder = ProcessInfo.processInfo.environment["ASKEPT_VALIDATOR_OUTPUT"] {
+        let root = URL(fileURLWithPath: folder, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try damaged.write(to: root.appendingPathComponent("reject-\(fault).askept"))
+    }
+}
+
+@Test func writesArchiveFilesForTheIndependentValidator() throws {
+    guard let directory = ProcessInfo.processInfo.environment["ASKEPT_VALIDATOR_OUTPUT"] else { return }
+    let root = URL(fileURLWithPath: directory, isDirectory: true)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let source = DemoProperty.make()
+    let file = root.appendingPathComponent("swift.askept")
+    let workspace = try ArchiveWorkspace()
+    for (hash, bytes) in DemoProperty.blobs { try bytes.write(to: workspace.url.appendingPathComponent(hash)) }
+    try AsKeptArchive.export(snapshot: source, exportedAt: archiveTestInstant, to: file) { hash in
+        workspace.url.appendingPathComponent(hash)
+    }
+    var generator = SequentialIDGenerator(start: 100_000)
+    let clone = try IdentifierRemap.clone(source, generator: &generator)
+    try AsKeptArchive.export(snapshot: clone, exportedAt: archiveTestInstant,
+                             to: root.appendingPathComponent("swift-clone.askept")) { hash in
+        workspace.url.appendingPathComponent(hash)
+    }
+}
+
+@Test func zip64CrossesTheLegacyEntryCountBoundary() throws {
+    let workspace = try ArchiveWorkspace()
+    let file = workspace.url.appendingPathComponent("many.zip")
+    let zip = try StoredZip(at: file, reading: false, forceZIP64: true)
+    let count = Int(UInt16.max) + 1
+    for index in 0..<count { try zip.add(.init(name: "file-\(index)", data: Data([42]))) }
+    try zip.finish()
+    let input = try StoredZip(at: file, reading: true)
+    let entries = try input.members()
+    #expect(entries.count == count)
+    let last = try #require(entries.last)
+    #expect(last.name == "file-\(count - 1)")
+    #expect(try input.read(last, limit: 1) == Data([42]))
+}
+
+@Test func zip64SizeAndOffsetBoundariesUseWideIntegers() throws {
+    let limit = UInt64(UInt32.max)
+    #expect(try !AsKeptArchive.needsZIP64(sizes: [limit - 2], overhead: 1, entries: 4))
+    #expect(try AsKeptArchive.needsZIP64(sizes: [limit - 1], overhead: 1, entries: 4))
+    #expect(try AsKeptArchive.needsZIP64(sizes: [limit / 2, limit / 2], overhead: 4, entries: 4))
+    #expect(try AsKeptArchive.needsZIP64(sizes: [1], overhead: 1, entries: Int(UInt16.max)))
+    #expect(throws: ArchiveError.archiveLimit) {
+        try AsKeptArchive.needsZIP64(sizes: [.max], overhead: 1, entries: 4)
+    }
+
+    let workspace = try ArchiveWorkspace()
+    let file = workspace.url.appendingPathComponent("synthetic.zip")
+    try Data().write(to: file)
+    let handle = try FileHandle(forUpdating: file)
+    defer { handle.closeFile() }
+    // The sparse hole represents local members whose directory begins above 4 GiB.
+    let directoryOffset = limit + 40
+    let directorySize = 60 as UInt64
+    try handle.seek(toOffset: directoryOffset + directorySize)
+    var end = Data()
+    func append<T: FixedWidthInteger>(_ value: T) {
+        withUnsafeBytes(of: value.littleEndian) { end.append(contentsOf: $0) }
+    }
+    append(UInt32(0x06064b50))
+    append(UInt64(44))
+    append(UInt16(45))
+    append(UInt16(45))
+    append(UInt32(0))
+    append(UInt32(0))
+    append(UInt64(1))
+    append(UInt64(1))
+    append(directorySize)
+    append(directoryOffset)
+    append(UInt32(0x07064b50))
+    append(UInt32(0))
+    append(directoryOffset + directorySize)
+    append(UInt32(1))
+    append(UInt32(0x06054b50))
+    append(UInt32(0))
+    append(UInt16(1))
+    append(UInt16(1))
+    append(UInt32(directorySize))
+    append(UInt32.max)
+    append(UInt16(0))
+    try handle.write(contentsOf: end)
+    #expect(try ZipDirectory.read(handle).offset == directoryOffset)
+}
+
+@Test func streamingRoundTripKeepsAttachmentReadsBounded() throws {
+    let workspace = try ArchiveWorkspace()
+    var snapshot = DemoProperty.make()
+    snapshot.attachments = []
+    var ids = SequentialIDGenerator(start: 50_000)
+    let chunkSize = 64 * 1024
+    let chunksPerBlob = 96
+    let blobCount = 8
+    var filenames: [String: URL] = [:]
+    for index in 0..<blobCount {
+        let temp = workspace.url.appendingPathComponent("blob-\(index)")
+        try Data().write(to: temp)
+        let output = try FileHandle(forWritingTo: temp)
+        let chunk = Data(repeating: UInt8(index), count: chunkSize)
+        var digest = SHA256()
+        for _ in 0..<chunksPerBlob {
+            try output.write(contentsOf: chunk)
+            digest.update(chunk)
+        }
+        try output.close()
+        let hash = digest.hexDigest()
+        filenames[hash] = temp
+        snapshot.attachments.append(Attachment(id: ids.next(), sha256: hash, byteSize: Int64(chunkSize * chunksPerBlob),
+                                               mediaType: "application/octet-stream", filename: "attachment-\(index)",
+                                               createdAt: archiveTestInstant, updatedAt: archiveTestInstant))
+    }
+    let archive = workspace.url.appendingPathComponent("large.askept")
+    try AsKeptArchive.export(snapshot: snapshot, exportedAt: archiveTestInstant, to: archive) {
+        try #require(filenames[$0])
+    }
+    let zip = try StoredZip(at: archive, reading: true)
+    let members = try zip.members().filter { $0.name.hasPrefix("blobs/") }
+    #expect(members.count == blobCount)
+    var streamedBytes: UInt64 = 0
+    for member in members {
+        try zip.stream(member, limit: member.size) { data in
+            #expect(data.count <= chunkSize)
+            streamedBytes += UInt64(data.count)
+        }
+    }
+    #expect(streamedBytes == blobCount * chunksPerBlob * chunkSize)
+    let read = try AsKeptArchive.read(from: archive)
+    #expect(read.snapshot == snapshot)
+    #expect(Set(read.blobs.keys) == Set(filenames.keys))
+}
+
+private let archiveTestInstant = Instant(isoText: "2026-11-01T10:00:00.000Z")!

@@ -1,4 +1,4 @@
-// swift-tools-version: 6.1
+// swift-tools-version: 6.2
 
 import PackageDescription
 
@@ -22,6 +22,7 @@ let package = Package(
     targets: [
         .target(name: "AsKeptCore", dependencies: [.product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux]))]),
         .target(name: "AsKeptFilesystem"),
+        .target(name: "Miniz", exclude: ["LICENSE", "UPSTREAM.md"], cSettings: [.define("MINIZ_NO_ZLIB_COMPATIBLE_NAMES")]),
         .target(
             name: "AsKeptStore",
             dependencies: [
@@ -33,6 +34,7 @@ let package = Package(
         ),
         .target(name: "AsKeptArchive", dependencies: [
             "AsKeptCore",
+            "Miniz",
             .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux])),
             .product(name: "CryptoExtras", package: "swift-crypto"),
         ]),

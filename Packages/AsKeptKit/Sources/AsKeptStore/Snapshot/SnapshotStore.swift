@@ -11,73 +11,72 @@ enum SnapshotReader {
     }
 
     static func read(_ database: Database) throws -> RecordSnapshot {
-        let property = try readProperty(database)
-        var spaces = try Row.fetchAll(database, sql: "SELECT * FROM space").map(space)
-        var systems = try Row.fetchAll(database, sql: "SELECT * FROM system").map(system)
-        var components = try components(database)
-        var contacts = try Row.fetchAll(database, sql: "SELECT * FROM contact").map(contact)
-        var rules = try Row.fetchAll(database, sql: "SELECT * FROM maintenance_rule").map(rule)
-        var events = try Row.fetchAll(database, sql: "SELECT * FROM event").map(event)
-        var warranties = try Row.fetchAll(database, sql: "SELECT * FROM warranty").map(warranty)
-        var attachments = try attachments(database)
+        try canonical(RecordSnapshot(
+            property: readProperty(database),
+            spaces: Row.fetchAll(database, sql: "SELECT * FROM space").map(space),
+            systems: Row.fetchAll(database, sql: "SELECT * FROM system").map(system),
+            components: components(database),
+            contacts: Row.fetchAll(database, sql: "SELECT * FROM contact").map(contact),
+            maintenanceRules: Row.fetchAll(database, sql: "SELECT * FROM maintenance_rule").map(rule),
+            events: Row.fetchAll(database, sql: "SELECT * FROM event").map(event),
+            warranties: Row.fetchAll(database, sql: "SELECT * FROM warranty").map(warranty),
+            attachments: attachments(database)
+        ))
+    }
 
-        spaces.sort { $0.id < $1.id }
-        systems.sort { $0.id < $1.id }
-        components.sort { $0.id < $1.id }
-        contacts.sort { $0.id < $1.id }
-        rules.sort { $0.id < $1.id }
-        events.sort { $0.id < $1.id }
-        warranties.sort { $0.id < $1.id }
-        attachments.sort { $0.id < $1.id }
-        return RecordSnapshot(
-            property: property,
-            spaces: spaces,
-            systems: systems,
-            components: components,
-            contacts: contacts,
-            maintenanceRules: rules,
-            events: events,
-            warranties: warranties,
-            attachments: attachments
-        )
+    static func canonical(_ value: RecordSnapshot) -> RecordSnapshot {
+        var snapshot = value
+        snapshot.spaces.sort { $0.id < $1.id }
+        snapshot.systems.sort { $0.id < $1.id }
+        snapshot.contacts.sort { $0.id < $1.id }
+        snapshot.maintenanceRules.sort { $0.id < $1.id }
+        snapshot.events.sort { $0.id < $1.id }
+        snapshot.warranties.sort { $0.id < $1.id }
+        snapshot.components.sort { $0.id < $1.id }
+        for index in snapshot.components.indices {
+            snapshot.components[index].spaceIDs.sort()
+            snapshot.components[index].systemIDs.sort()
+            snapshot.components[index].specs.sort { lhs, rhs in
+                if lhs.sortOrder != rhs.sortOrder { return lhs.sortOrder < rhs.sortOrder }
+                return lhs.id < rhs.id
+            }
+        }
+        snapshot.attachments.sort { $0.id < $1.id }
+        for index in snapshot.attachments.indices {
+            snapshot.attachments[index].links.sort { $0.id < $1.id }
+        }
+        return snapshot
     }
 
     private static func components(_ database: Database) throws -> [Component] {
         let rows = try Row.fetchAll(database, sql: "SELECT * FROM component")
-        let specs = try Row.fetchAll(database, sql: "SELECT * FROM component_spec")
-        let spaces = try Row.fetchAll(database, sql: "SELECT * FROM component_space")
-        let systems = try Row.fetchAll(database, sql: "SELECT * FROM component_system")
+        let specs = try grouped(database, table: "component_spec", owner: "component_id", decode: spec)
+        let spaces = try grouped(database, table: "component_space", owner: "component_id") { try entity($0, "space_id") }
+        let systems = try grouped(database, table: "component_system", owner: "component_id") { try entity($0, "system_id") }
         return try rows.map { row in
-            let id = try entity(row, "id")
             var component = try component(row)
-            component.specs = try specs.filter { try entity($0, "component_id") == id }.map(spec)
-            component.specs.sort { lhs, rhs in
-                if lhs.sortOrder != rhs.sortOrder { return lhs.sortOrder < rhs.sortOrder }
-                return lhs.id < rhs.id
-            }
-            component.spaceIDs = try spaces.compactMap { row in
-                guard try entity(row, "component_id") == id else { return nil }
-                return try entity(row, "space_id")
-            }
-            component.systemIDs = try systems.compactMap { row in
-                guard try entity(row, "component_id") == id else { return nil }
-                return try entity(row, "system_id")
-            }
-            component.spaceIDs.sort { $0 < $1 }
-            component.systemIDs.sort { $0 < $1 }
+            component.specs = specs[component.id] ?? []
+            component.spaceIDs = spaces[component.id] ?? []
+            component.systemIDs = systems[component.id] ?? []
             return component
         }
     }
 
     private static func attachments(_ database: Database) throws -> [Attachment] {
-        let rows = try Row.fetchAll(database, sql: "SELECT * FROM attachment")
-        let links = try Row.fetchAll(database, sql: "SELECT * FROM attachment_link")
-        return try rows.map { row in
-            let id = try entity(row, "id")
+        let links = try grouped(database, table: "attachment_link", owner: "attachment_id", decode: link)
+        return try Row.fetchAll(database, sql: "SELECT * FROM attachment").map { row in
             var attachment = try attachment(row)
-            attachment.links = try links.filter { try entity($0, "attachment_id") == id }.map(link)
-            attachment.links.sort { $0.id < $1.id }
+            attachment.links = links[attachment.id] ?? []
             return attachment
+        }
+    }
+
+    private static func grouped<T>(
+        _ database: Database, table: String, owner: String, decode: (Row) throws -> T
+    ) throws -> [EntityID: [T]] {
+        try Row.fetchAll(database, sql: "SELECT * FROM \(table)").reduce(into: [:]) { groups, row in
+            let id = try entity(row, owner)
+            groups[id, default: []].append(try decode(row))
         }
     }
 }

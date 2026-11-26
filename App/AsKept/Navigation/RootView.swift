@@ -117,6 +117,7 @@ struct RootView: View {
 
     private func openSelection() async {
         property?.stop()
+        property = nil
         do {
             guard let store = try await library.openSelected() else {
                 property = nil

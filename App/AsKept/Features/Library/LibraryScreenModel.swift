@@ -34,14 +34,10 @@ final class LibraryScreenModel {
                 for local in try library.records() where local.mode == .held {
                     do {
                         let store = try library.open(local.id)
-                        guard let documents = try store.heldDocuments() else { continue }
-                        let snapshot = try store.snapshot()
-                        var blobs: [String: Data] = [:]
-                        for hash in Set(snapshot.attachments.map(\.sha256)) {
-                            blobs[hash] = try BlobStore.read(recordDirectory: store.directory, sha256: hash)
+                        let incoming = try store.withCopySource { _, documents, blob in
+                            guard let documents else { throw StoreError.held }
+                            return try AsKeptArchive.readRetained(manifest: documents.manifest, record: documents.record, blob: blob)
                         }
-                        let archive = AsKeptArchive.reexport(manifest: documents.manifest, record: documents.record, blobs: blobs)
-                        let incoming = try AsKeptArchive.read(archive)
                         guard incoming.fullyUnderstood else { continue }
                         try Self.install(incoming, in: library, destination: .replace(local), snapshot: incoming.snapshot, now: now)
                     } catch {
@@ -69,7 +65,7 @@ final class LibraryScreenModel {
             if let selectedID, records.contains(where: { $0.id == selectedID }) {
                 return
             }
-            selectedID = records.first { $0.needsNewerApp == false }?.id
+            selectedID = records.first { !$0.needsNewerApp }?.id ?? records.first?.id
         } catch {
             errorMessage = Phrasing.message(for: error)
         }
@@ -98,11 +94,11 @@ final class LibraryScreenModel {
                 if (try library.records()).contains(where: { $0.id == snapshot.property.id }) {
                     return
                 }
-                let store = try library.create(snapshot.property)
-                try store.importSnapshot(snapshot)
                 let now = Instant(isoText: "2026-11-01T10:00:00.000Z")!
-                for bytes in DemoProperty.blobs.values {
-                    _ = try BlobStore.ingest(recordDirectory: store.directory, bytes: bytes, now: now)
+                try library.install(snapshot, destination: .newRecord) { directory in
+                    for bytes in DemoProperty.blobs.values {
+                        _ = try BlobStore.ingest(recordDirectory: directory, bytes: bytes, now: now)
+                    }
                 }
             }.value
             await reload()
@@ -144,26 +140,32 @@ final class LibraryScreenModel {
         restoreNotice = nil
         defer { restoring = false }
         do {
-            let data = try await Task.detached {
+            let entry = try await Task.detached {
+                let workspace = try ArchiveWorkspace()
+                let copy = workspace.url.appendingPathComponent("incoming.askept")
                 let accessed = url.startAccessingSecurityScopedResource()
                 defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-                return try Data(contentsOf: url)
+                guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                    throw ArchiveError.unexpectedEntry
+                }
+                try FileManager.default.copyItem(at: url, to: copy)
+                return ImportFile(url: copy, workspace: workspace)
             }.value
-            if AgeFile.isEncrypted(data) {
-                restoreStep = .passphrase(data)
+            if try AgeFile.isEncrypted(at: entry.url) {
+                restoreStep = .passphrase(entry)
             } else {
-                try await inspectRestore(data)
+                try await inspectRestore(entry)
             }
         } catch { reportRestoreError(error) }
     }
 
     func finishRestore(passphrase: String) async {
-        guard !restoring, case .passphrase(let data) = restoreStep else { return }
+        guard !restoring, case .passphrase(let file) = restoreStep else { return }
         restoring = true
         restoreError = nil
         defer { restoring = false }
         do {
-            try await inspectRestore(data, passphrase: passphrase)
+            try await inspectRestore(file, passphrase: passphrase)
         } catch {
             if (error as? AgeError) != .passphrase { restoreStep = nil }
             reportRestoreError(error)
@@ -213,11 +215,18 @@ final class LibraryScreenModel {
         restoreError = Phrasing.message(for: error)
     }
 
-    private func inspectRestore(_ data: Data, passphrase: String? = nil) async throws {
+    private func inspectRestore(_ file: ImportFile, passphrase: String? = nil) async throws {
         let library = environment.library
         let (incoming, local) = try await Task.detached {
-            let plain = try passphrase.map { try AgeFile.decrypt(data, passphrase: $0) } ?? data
-            let incoming = try AsKeptArchive.read(plain)
+            let input: URL
+            if let passphrase {
+                let decrypted = file.workspace.url.appendingPathComponent("plaintext.askept")
+                try AgeFile.decrypt(from: file.url, to: decrypted, passphrase: passphrase)
+                input = decrypted
+            } else {
+                input = file.url
+            }
+            let incoming = try AsKeptArchive.read(from: input)
             return (incoming, try library.summary(incoming.recordID))
         }.value
         if let local {
@@ -228,38 +237,34 @@ final class LibraryScreenModel {
         }
     }
 
-    func exportSelected(passphrase: String?) async throws -> Data {
+    func exportSelected(passphrase: String?) async throws -> ExportFile {
         guard let selectedID else { throw StoreError.notFound }
         let library = environment.library
         let now = environment.clock.now()
-        let plain = try await Task.detached {
-            let store = try library.open(selectedID)
-            if store.isHeld {
-                let record = try Data(contentsOf: store.directory.appendingPathComponent("held/record.json"))
-                let manifest = try Data(contentsOf: store.directory.appendingPathComponent("held/manifest.json"))
-                let snapshot = try store.snapshot()
-                var blobs: [String: Data] = [:]
-                for hash in Set(snapshot.attachments.map(\.sha256)) {
-                    blobs[hash] = try BlobStore.read(recordDirectory: store.directory, sha256: hash)
-                }
-                return AsKeptArchive.reexport(manifest: manifest, record: record, blobs: blobs)
-            }
-            let snapshot = try store.snapshot()
-            var blobs: [String: Data] = [:]
-            for hash in Set(snapshot.attachments.map(\.sha256)) {
-                blobs[hash] = try BlobStore.read(recordDirectory: store.directory, sha256: hash)
-            }
-            return try AsKeptArchive.export(snapshot: snapshot, blobs: blobs, exportedAt: now)
-        }.value
-        guard let passphrase else { return plain }
         return try await Task.detached {
-            var randomness = SystemRandomness()
-            return try AgeFile.encrypt(plain, passphrase: passphrase, randomness: &randomness)
+            let workspace = try ArchiveWorkspace()
+            let store = try library.open(selectedID)
+            let filename = try RecordDocument.filename(for: store.snapshot().property.name)
+            let destination = workspace.url.appendingPathComponent(filename)
+            let plain = passphrase == nil ? destination : workspace.url.appendingPathComponent("plaintext.zip")
+            try store.withCopySource { snapshot, held, blob in
+                if let held {
+                    try AsKeptArchive.reexport(manifest: held.manifest, record: held.record, to: plain, blob: blob)
+                } else {
+                    try AsKeptArchive.export(snapshot: snapshot, exportedAt: now, to: plain, blob: blob)
+                }
+            }
+            if let passphrase {
+                var randomness = SystemRandomness()
+                try AgeFile.encrypt(from: plain, to: destination, passphrase: passphrase, randomness: &randomness)
+                try FileManager.default.removeItem(at: plain)
+            }
+            return ExportFile(recordID: selectedID, url: destination, workspace: workspace)
         }.value
     }
 
     private func importRecord(
-        _ incoming: ArchiveRead,
+        _ incoming: ArchiveRead<URL>,
         destination: RecordImportDestination,
         clone: RecordSnapshot? = nil
     ) async throws {
@@ -284,13 +289,14 @@ final class LibraryScreenModel {
     }
 
     private nonisolated static func install(
-        _ incoming: ArchiveRead, in library: RecordLibrary, destination: RecordImportDestination,
+        _ incoming: ArchiveRead<URL>, in library: RecordLibrary, destination: RecordImportDestination,
         snapshot: RecordSnapshot, now: Instant
     ) throws {
         let held = incoming.fullyUnderstood ? nil : HeldDocuments(record: incoming.recordJSON, manifest: incoming.manifestJSON)
         try library.install(snapshot, destination: destination, held: held) { directory in
-            for bytes in incoming.blobs.values {
-                _ = try BlobStore.ingest(recordDirectory: directory, bytes: bytes, now: now)
+            for (hash, source) in incoming.blobs {
+                let stored = try BlobStore.ingest(recordDirectory: directory, source: source, now: now)
+                guard hash == stored.sha256 else { throw ArchiveError.alteredBlob }
             }
         }
     }

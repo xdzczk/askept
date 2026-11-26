@@ -4,8 +4,13 @@ import AsKeptStore
 import Foundation
 import SwiftUI
 
+struct ImportFile: Sendable {
+    let url: URL
+    let workspace: ArchiveWorkspace
+}
+
 enum RestoreStep {
-    case passphrase(Data)
+    case passphrase(ImportFile)
     case collision(RestoreCollision)
 }
 
@@ -16,7 +21,7 @@ enum RestoreChoice {
 }
 
 struct RestoreCollision {
-    let incoming: ArchiveRead
+    let incoming: ArchiveRead<URL>
     let local: RecordSummary
 
     var isOlder: Bool { incoming.exportedAt < local.updatedAt }
