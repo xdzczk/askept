@@ -21,15 +21,14 @@ enum AsKeptAgeTool {
             FileHandle.standardError.write(Data("usage: askept-age encrypt <work-factor> <passphrase> <input> <output>\n       askept-age decrypt - <passphrase> <input> <output>\n".utf8))
             Foundation.exit(2)
         }
-        let input = try Data(contentsOf: URL(fileURLWithPath: arguments[3]))
-        let output: Data
+        let input = URL(fileURLWithPath: arguments[3])
+        let output = URL(fileURLWithPath: arguments[4])
         if arguments[0] == "encrypt" {
             guard let workFactor = Int(arguments[1]) else { Foundation.exit(2) }
             var randomness = ToolRandomness()
-            output = try AgeFile.encrypt(input, passphrase: arguments[2], workFactor: workFactor, randomness: &randomness)
+            try AgeFile.encrypt(from: input, to: output, passphrase: arguments[2], workFactor: workFactor, randomness: &randomness)
         } else {
-            output = try AgeFile.decrypt(input, passphrase: arguments[2])
+            try AgeFile.decrypt(from: input, to: output, passphrase: arguments[2])
         }
-        try output.write(to: URL(fileURLWithPath: arguments[4]))
     }
 }

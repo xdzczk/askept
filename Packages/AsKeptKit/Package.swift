@@ -17,9 +17,10 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.0"),
+        .package(url: "https://github.com/apple/swift-crypto.git", exact: "5.1.2"),
     ],
     targets: [
-        .target(name: "AsKeptCore"),
+        .target(name: "AsKeptCore", dependencies: [.product(name: "Crypto", package: "swift-crypto")]),
         .target(
             name: "AsKeptStore",
             dependencies: [
@@ -28,7 +29,11 @@ let package = Package(
             ],
             resources: [.copy("Schema/schema.sql")]
         ),
-        .target(name: "AsKeptArchive", dependencies: ["AsKeptCore"]),
+        .target(name: "AsKeptArchive", dependencies: [
+            "AsKeptCore",
+            .product(name: "Crypto", package: "swift-crypto"),
+            .product(name: "CryptoExtras", package: "swift-crypto"),
+        ]),
         .executableTarget(name: "askept-age", dependencies: ["AsKeptArchive"]),
         .target(name: "AsKeptFixtures", dependencies: ["AsKeptCore"]),
         .testTarget(name: "AsKeptCoreTests", dependencies: ["AsKeptCore"]),

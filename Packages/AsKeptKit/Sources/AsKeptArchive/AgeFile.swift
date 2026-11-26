@@ -1,4 +1,6 @@
 import AsKeptCore
+import Crypto
+import CryptoExtras
 import Foundation
 
 public enum AgeError: Error, Equatable {
@@ -9,24 +11,25 @@ public enum AgeError: Error, Equatable {
     case truncated
 }
 
-/// An age v1 file with a single scrypt passphrase recipient.
-///
-/// The work factor is the base-2 logarithm age writes in the header. Values outside 1...22 are
-/// refused before scrypt runs. 22 is the upper limit this reader will spend memory on.
+/// Binary age v1 with one scrypt passphrase recipient.
 public enum AgeFile {
     public static let minimumWorkFactor = 1
-    public static let maximumWorkFactor = 22
-    /// The age work-factor logarithm. Release builds use 18, the same cost the age tool uses.
-    /// Debug builds use 14 so an export stays a few seconds while the compiler has optimisation off.
-    /// Either value is a normal age file.
-    #if DEBUG
-    public static let defaultWorkFactor = 14
-    #else
+    // scrypt's main allocation is 128 * r * 2^logN bytes. At r = 8, 18 costs
+    // 256 MiB and matches the reference CLI's default. Higher costs are rejected.
+    public static let maximumWorkFactor = 18
     public static let defaultWorkFactor = 18
-    #endif
 
-    public static func isEncrypted(_ data: Data) -> Bool {
-        data.starts(with: Data("age-encryption.org/v1\n".utf8))
+    private static let version = Data("age-encryption.org/v1\n".utf8)
+    private static let chunkSize = 64 * 1024
+    private static let tagSize = 16
+    private static let kdfLock = NSLock()
+
+    public static func isEncrypted(_ data: Data) -> Bool { data.starts(with: version) }
+
+    public static func isEncrypted(at url: URL) throws -> Bool {
+        let input = try FileHandle(forReadingFrom: url)
+        defer { input.closeFile() }
+        return isEncrypted(try read(input, count: version.count))
     }
 
     public static func encrypt(
@@ -35,263 +38,207 @@ public enum AgeFile {
         workFactor: Int = defaultWorkFactor,
         randomness: inout some Randomness
     ) throws -> Data {
-        guard passphrase.isEmpty == false else { throw AgeError.emptyPassphrase }
-        guard (minimumWorkFactor...maximumWorkFactor).contains(workFactor) else { throw AgeError.workFactor }
-        let fileKey = randomness.nextBytes(count: 16)
-        let salt = randomness.nextBytes(count: 16)
-        let nonce = randomness.nextBytes(count: 16)
-        let wrapped = wrap(fileKey: fileKey, passphrase: Array(passphrase.utf8), salt: salt, workFactor: workFactor)
-        let header = headerText(salt: salt, workFactor: workFactor, wrapped: wrapped, fileKey: fileKey)
-        return header + stream(plaintext: Array(plaintext), fileKey: fileKey, nonce: nonce)
+        var output = Data()
+        try seal(passphrase: passphrase, workFactor: workFactor, randomness: &randomness,
+                 read: reader(for: plaintext), write: { output.append($0) })
+        return output
     }
 
     public static func decrypt(_ data: Data, passphrase: String) throws -> Data {
-        guard passphrase.isEmpty == false else { throw AgeError.emptyPassphrase }
-        let parsed = try parse(data)
-        // The work factor, the salt, and the body length are checked before this call.
-        let fileKey = try unwrap(
-            wrapped: parsed.wrapped,
-            passphrase: Array(passphrase.utf8),
-            salt: parsed.salt,
-            workFactor: parsed.workFactor
-        )
-        let macKey = HKDFSHA256.derive(inputKey: fileKey, salt: [], info: Array("header".utf8))
-        let mac = HMACSHA256.authenticate(key: macKey, message: Array(parsed.macPrefix))
-        guard constantTimeEqual(mac, parsed.mac) else { throw AgeError.header }
-        return Data(try openStream(parsed.payload, fileKey: fileKey))
-    }
-
-    private struct Parsed {
-        var salt: [UInt8]
-        var workFactor: Int
-        var wrapped: [UInt8]
-        var macPrefix: Data
-        var mac: [UInt8]
-        var payload: [UInt8]
-    }
-
-    /// Rejects a malformed header, including an out-of-range work factor, before scrypt.
-    private static func parse(_ data: Data) throws -> Parsed {
-        guard isEncrypted(data) else { throw AgeError.header }
-        var offset = data.startIndex
-        func line() throws -> Range<Data.Index> {
-            guard let newline = data[offset...].firstIndex(of: 0x0A) else { throw AgeError.truncated }
-            let range = offset..<newline
-            offset = data.index(after: newline)
-            return range
-        }
-        let version = try line()
-        guard data[version] == Data("age-encryption.org/v1".utf8) else { throw AgeError.header }
-        var stanzas = 0
-        var salt: [UInt8] = []
-        var workFactor = 0
-        var wrapped: [UInt8] = []
-        while offset < data.endIndex {
-            let text = try line()
-            if data[text].starts(with: Data("---".utf8)) {
-                guard stanzas == 1 else { throw AgeError.header }
-                guard text.count > 4, data[data.index(text.lowerBound, offsetBy: 3)] == 0x20 else { throw AgeError.header }
-                let encoded = String(decoding: data[data.index(text.lowerBound, offsetBy: 4)..<text.upperBound], as: UTF8.self)
-                guard let mac = canonicalBase64(encoded), mac.count == 32 else { throw AgeError.header }
-                let prefixEnd = data.index(text.lowerBound, offsetBy: 3)
-                return Parsed(
-                    salt: salt,
-                    workFactor: workFactor,
-                    wrapped: wrapped,
-                    macPrefix: data[..<prefixEnd],
-                    mac: mac,
-                    payload: Array(data[offset...])
-                )
-            }
-            guard data[text].starts(with: Data("-> ".utf8)) else { throw AgeError.header }
-            stanzas += 1
-            guard stanzas == 1 else { throw AgeError.header }
-            let arguments = String(decoding: data[text].dropFirst(3), as: UTF8.self).split(separator: " ", omittingEmptySubsequences: false)
-            guard arguments.count == 3, arguments[0] == "scrypt" else { throw AgeError.header }
-            guard let decodedSalt = canonicalBase64(String(arguments[1])), decodedSalt.count == 16 else { throw AgeError.header }
-            guard let factor = workFactorArgument(String(arguments[2])) else { throw AgeError.header }
-            var body = ""
-            while true {
-                let bodyLine = try line()
-                let decoded = String(decoding: data[bodyLine], as: UTF8.self)
-                guard decoded.utf8.allSatisfy({ base64Alphabet.contains($0) }), decoded.count <= 64 else { throw AgeError.header }
-                body += decoded
-                if decoded.count < 64 { break }
-            }
-            guard let decodedBody = canonicalBase64(body), decodedBody.count == 32 else { throw AgeError.header }
-            salt = decodedSalt
-            workFactor = factor
-            wrapped = decodedBody
-        }
-        throw AgeError.truncated
-    }
-
-    /// A decimal work factor with no leading zero, inside the range this reader will compute.
-    private static func workFactorArgument(_ text: String) -> Int? {
-        guard text.range(of: #"^[1-9][0-9]*$"#, options: .regularExpression) != nil else { return nil }
-        guard let value = Int(text), (minimumWorkFactor...maximumWorkFactor).contains(value) else {
-            return nil
-        }
-        return value
-    }
-
-    private static func wrap(fileKey: [UInt8], passphrase: [UInt8], salt: [UInt8], workFactor: Int) -> [UInt8] {
-        let key = wrappingKey(passphrase: passphrase, salt: salt, workFactor: workFactor)
-        let box = ChaChaPoly.seal(key: key, nonce: [UInt8](repeating: 0, count: 12), plaintext: fileKey)
-        return box.ciphertext + box.tag
-    }
-
-    private static func unwrap(wrapped: [UInt8], passphrase: [UInt8], salt: [UInt8], workFactor: Int) throws -> [UInt8] {
-        guard wrapped.count == 32 else { throw AgeError.header }
-        let key = wrappingKey(passphrase: passphrase, salt: salt, workFactor: workFactor)
-        let box = ChaChaPoly.Box(ciphertext: Array(wrapped.prefix(16)), tag: Array(wrapped.suffix(16)))
-        guard let fileKey = ChaChaPoly.open(key: key, nonce: [UInt8](repeating: 0, count: 12), box: box), fileKey.count == 16 else {
-            throw AgeError.passphrase
-        }
-        return fileKey
-    }
-
-    private static func wrappingKey(passphrase: [UInt8], salt: [UInt8], workFactor: Int) -> [UInt8] {
-        var labeled = Array("age-encryption.org/v1/scrypt".utf8)
-        labeled.append(contentsOf: salt)
-        return Scrypt.derive(password: passphrase, salt: labeled, logN: workFactor, r: 8, p: 1, length: 32)
-    }
-
-    private static func headerText(salt: [UInt8], workFactor: Int, wrapped: [UInt8], fileKey: [UInt8]) -> Data {
-        let stanza = "-> scrypt \(base64(salt)) \(workFactor)\n\(base64(wrapped))\n"
-        var prefix = Data("age-encryption.org/v1\n".utf8)
-        prefix.append(Data(stanza.utf8))
-        prefix.append(Data("---".utf8))
-        let macKey = HKDFSHA256.derive(inputKey: fileKey, salt: [], info: Array("header".utf8))
-        let mac = HMACSHA256.authenticate(key: macKey, message: Array(prefix))
-        prefix.append(Data(" \(base64(mac))\n".utf8))
-        return prefix
-    }
-
-    private static func stream(plaintext: [UInt8], fileKey: [UInt8], nonce: [UInt8]) -> Data {
-        let key = HKDFSHA256.derive(inputKey: fileKey, salt: nonce, info: Array("payload".utf8))
-        var output = Data(nonce)
-        let chunkSize = 64 * 1024
-        if plaintext.isEmpty {
-            output.append(contentsOf: chunk(key: key, counter: 0, final: true, plaintext: []))
-            return output
-        }
-        var offset = 0
-        var counter = 0
-        while offset < plaintext.count {
-            let end = min(offset + chunkSize, plaintext.count)
-            let final = end == plaintext.count
-            output.append(contentsOf: chunk(key: key, counter: counter, final: final, plaintext: Array(plaintext[offset..<end])))
-            offset = end
-            counter += 1
-        }
+        var output = Data()
+        try open(passphrase: passphrase, read: reader(for: data), write: { output.append($0) })
         return output
     }
 
-    private static func openStream(_ payload: [UInt8], fileKey: [UInt8]) throws -> [UInt8] {
-        guard payload.count >= 16 else { throw AgeError.truncated }
-        let nonce = Array(payload.prefix(16))
-        let key = HKDFSHA256.derive(inputKey: fileKey, salt: nonce, info: Array("payload".utf8))
-        let chunkSize = 64 * 1024
-        var offset = 16
-        var counter = 0
-        var plaintext: [UInt8] = []
-        while offset < payload.count {
-            let remaining = payload.count - offset
-            let final = remaining <= chunkSize + 16
-            let body = final ? remaining - 16 : chunkSize
-            guard body >= 0, offset + body + 16 <= payload.count else { throw AgeError.truncated }
-            let ciphertext = Array(payload[offset..<offset + body])
-            let tag = Array(payload[offset + body..<offset + body + 16])
-            guard let opened = ChaChaPoly.open(
-                key: key,
-                nonce: chunkNonce(counter: counter, final: final),
-                box: ChaChaPoly.Box(ciphertext: ciphertext, tag: tag)
-            ) else { throw AgeError.header }
-            plaintext.append(contentsOf: opened)
-            offset += body + 16
-            counter += 1
+    public static func encrypt(
+        from source: URL,
+        to destination: URL,
+        passphrase: String,
+        workFactor: Int = defaultWorkFactor,
+        randomness: inout some Randomness
+    ) throws {
+        try transform(from: source, to: destination) { read, write in
+            try seal(passphrase: passphrase, workFactor: workFactor, randomness: &randomness, read: read, write: write)
+        }
+    }
+
+    public static func decrypt(from source: URL, to destination: URL, passphrase: String) throws {
+        try transform(from: source, to: destination) { read, write in
+            try open(passphrase: passphrase, read: read, write: write)
+        }
+    }
+
+    private static func seal(
+        passphrase: String,
+        workFactor: Int,
+        randomness: inout some Randomness,
+        read: (Int) throws -> Data,
+        write: (Data) throws -> Void
+    ) throws {
+        guard !passphrase.isEmpty else { throw AgeError.emptyPassphrase }
+        let fileKey = Data(randomness.nextBytes(count: 16))
+        let salt = Data(randomness.nextBytes(count: 16))
+        let nonce = Data(randomness.nextBytes(count: 16))
+        guard fileKey.count == 16, nonce.count == 16 else { throw AgeError.header }
+        let wrapKey = try wrappingKey(passphrase: passphrase, salt: salt, workFactor: workFactor)
+        let wrapped = try ChaChaPoly.seal(fileKey, using: wrapKey, nonce: chunkNonce(0, final: false))
+        var header = version
+        header.append(Data("-> scrypt \(base64(salt)) \(workFactor)\n\(base64(wrapped.ciphertext + wrapped.tag))\n---".utf8))
+        let mac = HMAC<Crypto.SHA256>.authenticationCode(for: header, using: key(fileKey, label: "header"))
+        header.append(Data(" \(base64(Data(mac)))\n".utf8))
+        try write(header)
+        try write(nonce)
+
+        let payloadKey = key(fileKey, salt: nonce, label: "payload")
+        var counter: UInt64 = 0
+        var chunk = try read(chunkSize)
+        while true {
+            let next = try read(chunkSize)
+            let final = next.isEmpty
+            let box = try ChaChaPoly.seal(chunk, using: payloadKey, nonce: chunkNonce(counter, final: final))
+            try write(box.ciphertext + box.tag)
             if final { break }
+            chunk = next
+            counter += 1
         }
-        guard offset == payload.count else { throw AgeError.truncated }
-        return plaintext
     }
 
-    private static func chunk(key: [UInt8], counter: Int, final: Bool, plaintext: [UInt8]) -> [UInt8] {
-        let box = ChaChaPoly.seal(key: key, nonce: chunkNonce(counter: counter, final: final), plaintext: plaintext)
-        return box.ciphertext + box.tag
-    }
+    private static func open(
+        passphrase: String,
+        read: (Int) throws -> Data,
+        write: (Data) throws -> Void
+    ) throws {
+        guard !passphrase.isEmpty else { throw AgeError.emptyPassphrase }
+        let versionLine = try read(version.count)
+        guard versionLine == version else { throw AgeError.header }
+        let stanza = try line(read)
+        let body = try line(read)
+        let end = try line(read)
+        let args = String(decoding: stanza.dropLast(), as: UTF8.self).split(separator: " ", omittingEmptySubsequences: false)
+        guard args.count == 4, args[0] == "->", args[1] == "scrypt",
+              let salt = rawBase64(args[2]), salt.count == 16,
+              let wrapped = rawBase64(String(decoding: body.dropLast(), as: UTF8.self)), wrapped.count == 32,
+              end.starts(with: Data("--- ".utf8)),
+              let mac = rawBase64(String(decoding: end.dropFirst(4).dropLast(), as: UTF8.self)), mac.count == 32
+        else { throw AgeError.header }
+        guard let workFactor = Int(args[3]), String(workFactor) == args[3] else { throw AgeError.header }
+        let wrapKey = try wrappingKey(passphrase: passphrase, salt: salt, workFactor: workFactor)
+        let wrapBox = try ChaChaPoly.SealedBox(nonce: chunkNonce(0, final: false),
+                                             ciphertext: wrapped.prefix(16), tag: wrapped.suffix(16))
+        let fileKey: Data
+        do { fileKey = try ChaChaPoly.open(wrapBox, using: wrapKey) }
+        catch { throw AgeError.passphrase }
 
-    private static func chunkNonce(counter: Int, final: Bool) -> [UInt8] {
-        var nonce = [UInt8](repeating: 0, count: 12)
-        var value = counter
-        for index in stride(from: 10, through: 0, by: -1) {
-            nonce[index] = UInt8(value & 0xFF)
-            value >>= 8
+        let prefix = versionLine + stanza + body + end.prefix(3)
+        guard HMAC<Crypto.SHA256>.isValidAuthenticationCode(mac, authenticating: prefix, using: key(fileKey, label: "header"))
+        else { throw AgeError.header }
+
+        let nonce = try read(16)
+        guard nonce.count == 16 else { throw AgeError.truncated }
+        let payloadKey = key(fileKey, salt: nonce, label: "payload")
+        var counter: UInt64 = 0
+        var chunk = try read(chunkSize + tagSize)
+        while true {
+            let next = try read(chunkSize + tagSize)
+            let final = next.isEmpty
+            guard chunk.count >= tagSize, !(final && counter > 0 && chunk.count == tagSize)
+            else { throw AgeError.truncated }
+            let box = try ChaChaPoly.SealedBox(nonce: chunkNonce(counter, final: final),
+                                             ciphertext: chunk.dropLast(tagSize), tag: chunk.suffix(tagSize))
+            let plaintext: Data
+            do { plaintext = try ChaChaPoly.open(box, using: payloadKey) }
+            catch { throw AgeError.header }
+            try write(plaintext)
+            if final { break }
+            chunk = next
+            counter += 1
         }
-        nonce[11] = final ? 1 : 0
-        return nonce
     }
 
-    private static let base64Alphabet = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".utf8)
-
-    private static func canonicalBase64(_ text: String) -> [UInt8]? {
-        guard text.utf8.allSatisfy({ base64Alphabet.contains($0) }) else { return nil }
-        guard let decoded = decodeBase64(text) else { return nil }
-        guard base64(decoded) == text else { return nil }
-        return decoded
-    }
-
-    private static func base64(_ bytes: [UInt8]) -> String {
-        let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".utf8)
-        var output: [UInt8] = []
-        var index = 0
-        while index + 3 <= bytes.count {
-            let value = (UInt32(bytes[index]) << 16) | (UInt32(bytes[index + 1]) << 8) | UInt32(bytes[index + 2])
-            output.append(alphabet[Int((value >> 18) & 63)])
-            output.append(alphabet[Int((value >> 12) & 63)])
-            output.append(alphabet[Int((value >> 6) & 63)])
-            output.append(alphabet[Int(value & 63)])
-            index += 3
+    private static func wrappingKey(passphrase: String, salt: Data, workFactor: Int) throws -> SymmetricKey {
+        guard (minimumWorkFactor...maximumWorkFactor).contains(workFactor) else { throw AgeError.workFactor }
+        guard salt.count == 16 else { throw AgeError.header }
+        let labeledSalt = Data("age-encryption.org/v1/scrypt".utf8) + salt
+        // Serialize derivations so concurrent callers cannot multiply the memory budget.
+        return try kdfLock.withLock {
+            try KDF.Scrypt.deriveKey(
+                from: Data(passphrase.utf8), salt: labeledSalt, outputByteCount: 32,
+                rounds: 1 << workFactor, blockSize: 8, parallelism: 1, maxMemory: 257 * 1024 * 1024
+            )
         }
-        let rest = bytes.count - index
-        if rest == 1 {
-            let value = UInt32(bytes[index]) << 16
-            output.append(alphabet[Int((value >> 18) & 63)])
-            output.append(alphabet[Int((value >> 12) & 63)])
-        } else if rest == 2 {
-            let value = (UInt32(bytes[index]) << 16) | (UInt32(bytes[index + 1]) << 8)
-            output.append(alphabet[Int((value >> 18) & 63)])
-            output.append(alphabet[Int((value >> 12) & 63)])
-            output.append(alphabet[Int((value >> 6) & 63)])
-        }
-        return String(bytes: output, encoding: .utf8) ?? ""
     }
 
-    private static func decodeBase64(_ text: String) -> [UInt8]? {
-        let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".utf8)
-        var map = [UInt8: Int]()
-        for (index, byte) in alphabet.enumerated() { map[byte] = index }
-        var bits = 0
-        var value = 0
-        var output: [UInt8] = []
-        for byte in text.utf8 {
-            guard let digit = map[byte] else { return nil }
-            value = (value << 6) | digit
-            bits += 6
-            if bits >= 8 {
-                bits -= 8
-                output.append(UInt8((value >> bits) & 0xFF))
-            }
-        }
-        if bits > 0, (value & ((1 << bits) - 1)) != 0 { return nil }
-        return output
+    private static func key(_ fileKey: Data, salt: Data = Data(), label: String) -> SymmetricKey {
+        HKDF<Crypto.SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: fileKey),
+                                     salt: salt, info: Data(label.utf8), outputByteCount: 32)
     }
 
-    private static func constantTimeEqual(_ left: [UInt8], _ right: [UInt8]) -> Bool {
-        guard left.count == right.count else { return false }
-        var difference: UInt8 = 0
-        for index in left.indices { difference |= left[index] ^ right[index] }
-        return difference == 0
+    private static func chunkNonce(_ counter: UInt64, final: Bool) throws -> ChaChaPoly.Nonce {
+        var nonce = [UInt8](repeating: 0, count: 3)
+        withUnsafeBytes(of: counter.bigEndian) { nonce.append(contentsOf: $0) }
+        nonce.append(final ? 1 : 0)
+        return try ChaChaPoly.Nonce(data: nonce)
+    }
+
+    private static func line(_ read: (Int) throws -> Data) throws -> Data {
+        var result = Data()
+        for _ in 0..<65 {
+            guard let byte = try read(1).first else { throw AgeError.truncated }
+            result.append(byte)
+            if byte == 0x0A { return result }
+        }
+        throw AgeError.header
+    }
+
+    private static func base64(_ data: Data) -> String {
+        String(data.base64EncodedString().prefix { $0 != "=" })
+    }
+
+    private static func rawBase64(_ text: some StringProtocol) -> Data? {
+        let padding = String(repeating: "=", count: (4 - text.utf8.count % 4) % 4)
+        guard let data = Data(base64Encoded: String(text) + padding), base64(data) == text else { return nil }
+        return data
+    }
+
+    private static func reader(for data: Data) -> (Int) -> Data {
+        var offset = data.startIndex
+        return { count in
+            let end = offset + min(count, data.endIndex - offset)
+            defer { offset = end }
+            return data[offset..<end]
+        }
+    }
+
+    private static func read(_ input: FileHandle, count: Int) throws -> Data {
+        var result = Data()
+        while result.count < count,
+              let next = try input.read(upToCount: count - result.count), !next.isEmpty {
+            result.append(next)
+        }
+        return result
+    }
+
+    private static func transform(
+        from source: URL,
+        to destination: URL,
+        _ operation: ((Int) throws -> Data, (Data) throws -> Void) throws -> Void
+    ) throws {
+        let input = try FileHandle(forReadingFrom: source)
+        defer { input.closeFile() }
+        let directory = destination.deletingLastPathComponent().appendingPathComponent(".age-\(UUID())", isDirectory: true)
+        let files = FileManager.default
+        try files.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { do { try files.removeItem(at: directory) } catch {} }
+        let temporary = directory.appendingPathComponent("output")
+        try Data().write(to: temporary)
+        let output = try FileHandle(forWritingTo: temporary)
+        do {
+            try operation({ try read(input, count: $0) }, { try output.write(contentsOf: $0) })
+            try output.close()
+        } catch {
+            output.closeFile()
+            throw error
+        }
+        try files.moveItem(at: temporary, to: destination)
     }
 }
