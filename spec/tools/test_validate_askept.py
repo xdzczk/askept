@@ -2,6 +2,7 @@ import pathlib
 import struct
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 from validate_askept import InvalidArchive, JSON_LIMIT, validate
@@ -44,6 +45,13 @@ class CentralDirectoryTests(unittest.TestCase):
 
     def test_zip64(self):
         self.assertEqual(self.validate_bytes(self.zip64()), validate(GOLDEN))
+
+    def test_zip64_local_sizes(self):
+        with zipfile.ZipFile(GOLDEN) as source, zipfile.ZipFile(self.path, "w") as destination:
+            for entry in source.infolist():
+                with destination.open(entry.filename, "w", force_zip64=True) as member:
+                    member.write(source.read(entry))
+        self.assertEqual(validate(self.path), validate(GOLDEN))
 
     def test_truncated_eocd(self):
         self.reject_before_zipfile(self.golden[:-1], "truncated ZIP end")

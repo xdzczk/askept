@@ -188,6 +188,7 @@ enum StoredZipProbe {
     "missing-blob", "altered-blob", "undeclared-blob", "declared-size", "manifest-format", "record-path",
     "path-traversal", "duplicate-entry", "duplicate-entity", "dangling-reference", "malformed-version",
     "newer-major", "invalid-export-date", "bad-mimetype-order", "missing-readme", "boolean-byte-count",
+    "missing-local-zip64-sizes",
 ])
 func malformedArchiveIsRefused(_ fault: String) throws {
     let snapshot = DemoProperty.make()
@@ -256,6 +257,8 @@ func malformedArchiveIsRefused(_ fault: String) throws {
     case "missing-readme":
         appendReadme = false
         expected = .unexpectedEntry
+    case "missing-local-zip64-sizes":
+        expected = .unexpectedEntry
     default:
         manifest["format_version"] = "99.0"
         expected = .newerMajor("99.0")
@@ -280,6 +283,9 @@ func malformedArchiveIsRefused(_ fault: String) throws {
         let original = Data("safe/path".utf8)
         let traversal = Data("../escape".utf8)
         while let range = damaged.range(of: original) { damaged.replaceSubrange(range, with: traversal) }
+    }
+    if fault == "missing-local-zip64-sizes" {
+        damaged.replaceSubrange(18..<26, with: Data(repeating: 0xff, count: 8))
     }
     #expect(throws: expected) { try AsKeptArchive.read(damaged) }
     if let folder = ProcessInfo.processInfo.environment["ASKEPT_VALIDATOR_OUTPUT"] {
@@ -355,6 +361,43 @@ func malformedArchiveIsRefused(_ fault: String) throws {
     let last = try #require(entries.last)
     #expect(last.name == "file-\(count - 1)")
     #expect(try input.read(last, limit: 1) == Data([42]))
+}
+
+@Test func anEndRecordInTheCommentCannotBypassTheDirectoryLimit() throws {
+    let workspace = try ArchiveWorkspace()
+    let file = workspace.url.appendingPathComponent("ambiguous.zip")
+    var bytes = try StoredZip.archive([.init(name: "entry", data: Data([42]))])
+    let eocd = bytes.count - 22
+    var fakeEnd = Data(bytes.suffix(22))
+    // A second header has an oversized directory and an incorrect comment length.
+    fakeEnd.replaceSubrange(12..<16, with: [0, 0, 0, 8])
+    bytes.replaceSubrange(eocd + 20..<eocd + 22, with: [23, 0])
+    bytes.append(fakeEnd)
+    bytes.append(0)
+    try bytes.write(to: file)
+    let input = try FileHandle(forReadingFrom: file)
+    defer { input.closeFile() }
+    #expect(throws: ArchiveError.truncated) { try ZipDirectory.read(input) }
+}
+
+@Test func aZip64LocatorCannotPointPastTheEndRecordMinizWouldUse() throws {
+    let workspace = try ArchiveWorkspace()
+    let file = workspace.url.appendingPathComponent("ambiguous-zip64.zip")
+    let zip = try StoredZip(at: file, reading: false, forceZIP64: true)
+    try zip.add(.init(name: "entry", data: Data([42])))
+    try zip.finish()
+    var bytes = try Data(contentsOf: file)
+    let locator = bytes.count - 42
+    let zip64End = locator - 56
+    let misleadingEnd = Data(bytes[zip64End..<locator])
+    // The locator points at an extensible end record. The fixed position
+    // between it and the locator also contains an end record signature.
+    bytes[zip64End + 4] = 100
+    bytes.insert(contentsOf: misleadingEnd, at: locator)
+    try bytes.write(to: file)
+    let input = try FileHandle(forReadingFrom: file)
+    defer { input.closeFile() }
+    #expect(throws: ArchiveError.unexpectedEntry) { try ZipDirectory.read(input) }
 }
 
 @Test func zip64SizeAndOffsetBoundariesUseWideIntegers() throws {

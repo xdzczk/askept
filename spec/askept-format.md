@@ -27,7 +27,8 @@ data, gaps or overlaps between local entries, and entries outside this layout
 are forbidden. Local and central entry names and metadata must agree. Readers
 verify the CRC of each entry as well as the record and blob SHA-256 values.
 ZIP64 must be used whenever a standard ZIP field cannot represent a size, an
-offset, or the number of entries.
+offset, or the number of entries. Use the fixed-size ZIP64 end record directly
+before its locator. The reference readers reject ambiguous end records.
 
 Writers should place metadata entries in the order shown and then blobs in
 ascending hash order. Readers identify entries by exact path after checking the

@@ -105,9 +105,13 @@ final class StoredZip {
             let header = try ZipDirectory.read(headerFile, at: offset, count: 30)
             let nameCount = Int(header.zipInteger(26, 2))
             let dataOffset = offset + 30 + UInt64(nameCount) + header.zipInteger(28, 2)
+            let compressed = header.zipInteger(18, 4)
+            let uncompressed = header.zipInteger(22, 4)
             guard header.zipInteger(0, 4) == 0x04034b50,
                   header.zipInteger(6, 2) == stat.m_bit_flag, header.zipInteger(8, 2) == 0,
                   header.zipInteger(14, 4) == stat.m_crc32,
+                  compressed == stat.m_comp_size || compressed == UInt32.max,
+                  uncompressed == stat.m_uncomp_size || uncompressed == UInt32.max,
                   stat.m_uncomp_size != 0 || (header.zipInteger(18, 8) == 0 && stat.m_crc32 == 0),
                   nameCount == name.utf8.count, dataOffset <= directory.offset,
                   stat.m_comp_size <= directory.offset - dataOffset,
@@ -192,9 +196,11 @@ struct ZipDirectory {
         guard end >= 22 else { throw ArchiveError.truncated }
         let count = Int(min(end, 65_535 + 22))
         let tail = try read(file, at: end - UInt64(count), count: count)
-        guard let index = (0...(count - 22)).reversed().first(where: {
-            tail.zipInteger($0, 4) == 0x06054b50 && $0 + 22 + Int(tail.zipInteger($0 + 20, 2)) == count
-        }) else { throw ArchiveError.truncated }
+        // miniz uses the last signature with room for a header, without checking
+        // its comment length. Validate that same header instead of looking past it.
+        guard let index = (0...(count - 4)).reversed().first(where: { tail.zipInteger($0, 4) == 0x06054b50 }),
+              index + 22 <= count, index + 22 + Int(tail.zipInteger(index + 20, 2)) == count
+        else { throw ArchiveError.truncated }
         let endOffset = end - UInt64(count - index)
         guard tail.zipInteger(index + 4, 4) == 0,
               tail.zipInteger(index + 8, 2) == tail.zipInteger(index + 10, 2)
@@ -206,8 +212,10 @@ struct ZipDirectory {
             let locator = try read(file, at: endOffset - 20, count: 20)
             if locator.zipInteger(0, 4) == 0x07064b50 {
                 let position = locator.zipInteger(8, 8)
+                // miniz tries the fixed position before following the locator.
+                // Both positions must identify the same record before it allocates.
                 guard locator.zipInteger(4, 4) == 0, locator.zipInteger(16, 4) == 1,
-                      position <= endOffset - 20, endOffset - 20 - position >= 56
+                      endOffset >= 76, position == endOffset - 76
                 else { throw ArchiveError.unexpectedEntry }
                 let zip64 = try read(file, at: position, count: 56)
                 let recordSize = zip64.zipInteger(4, 8)
@@ -215,7 +223,7 @@ struct ZipDirectory {
                 let directorySize = zip64.zipInteger(40, 8)
                 let directoryOffset = zip64.zipInteger(48, 8)
                 guard zip64.zipInteger(0, 4) == 0x06064b50,
-                      recordSize == endOffset - 20 - position - 12, zip64.zipInteger(16, 8) == 0,
+                      recordSize == 44, zip64.zipInteger(16, 8) == 0,
                       zip64.zipInteger(24, 8) == totalEntries,
                       entries == 0xffff || entries == totalEntries,
                       size == 0xffff_ffff || size == directorySize,

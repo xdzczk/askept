@@ -120,6 +120,19 @@ def central_directory(handle):
     return offset, count
 
 
+def local_zip64_sizes(extra):
+    offset = 0
+    while offset + 4 <= len(extra):
+        tag, size = struct.unpack_from("<HH", extra, offset)
+        offset += 4
+        require(offset + size <= len(extra), "truncated local ZIP extra field")
+        if tag == 1:
+            require(size >= 16, "missing local ZIP64 sizes")
+            return struct.unpack_from("<QQ", extra, offset)
+        offset += size
+    raise InvalidArchive("missing local ZIP64 sizes")
+
+
 def entries_of(archive, handle, central_offset, count):
     entries = {}
     next_offset = 0
@@ -145,6 +158,10 @@ def entries_of(archive, handle, central_offset, count):
                 and uncompressed in (entry.file_size, 0xFFFF_FFFF)
                 and handle.read(name_size) == name.encode("utf-8"), "inconsistent local ZIP header")
         next_offset += 30 + name_size + extra_size + entry.file_size
+        require(next_offset <= central_offset, "local ZIP entry overlaps central directory")
+        if 0xFFFF_FFFF in (compressed, uncompressed):
+            require(local_zip64_sizes(handle.read(extra_size)) == (entry.file_size, entry.compress_size),
+                    "inconsistent local ZIP64 sizes")
         entries[name] = entry
     require(next_offset == central_offset and FIXED <= entries.keys(), "invalid ZIP layout")
     require(entries["mimetype"].header_offset == 0, "mimetype must be the first entry")
