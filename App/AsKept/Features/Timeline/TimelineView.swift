@@ -169,8 +169,12 @@ private struct EventEditor: View {
             title: "Edit event",
             onDelete: {
                 Task {
-                    try? await property.deleteEvent(event.id)
-                    dismiss()
+                    do {
+                        try await property.deleteEvent(event.id)
+                        dismiss()
+                    } catch {
+                        message = Phrasing.message(for: error)
+                    }
                 }
             }
         ) { draft in
@@ -199,6 +203,7 @@ struct EventForm: View {
     var save: (EventDraft) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var message: String?
+    @State private var confirmingDeletion = false
 
     var body: some View {
         NavigationStack {
@@ -244,7 +249,7 @@ struct EventForm: View {
                 TextField("Currency", text: $draft.currency)
                 TextField("Notes", text: $draft.notes, axis: .vertical)
                 if onDelete != nil {
-                    Button("Delete event", role: .destructive) { onDelete?() }
+                    Button("Delete event…", role: .destructive) { confirmingDeletion = true }
                 }
             }
             .navigationTitle(title)
@@ -261,6 +266,12 @@ struct EventForm: View {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(message ?? "")
+            }
+            .confirmationDialog("Delete this event from the record?", isPresented: $confirmingDeletion, titleVisibility: .visible) {
+                Button("Delete Event", role: .destructive) { onDelete?() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This removes the event from the property history on this device.")
             }
         }
     }
