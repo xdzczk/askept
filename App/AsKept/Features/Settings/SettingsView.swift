@@ -1,5 +1,6 @@
 import AsKeptArchive
 import AsKeptCore
+import AsKeptStore
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -20,6 +21,9 @@ struct SettingsView: View {
     @State private var exportFile: ExportFile?
     #endif
     @State private var message: String?
+    @State private var deletingRecord: RecordSummary?
+    @State private var confirmDelete = false
+    @State private var deletionError: String?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -71,6 +75,17 @@ struct SettingsView: View {
                         Text(message).foregroundStyle(.red)
                     }
                 }
+                if let selected = library.records.first(where: { $0.id == library.selectedID }) {
+                    Section("Local property record") {
+                        Button("Delete local property record…", role: .destructive) {
+                            deletingRecord = selected
+                            confirmDelete = true
+                        }
+                        .disabled(preparing || library.restoring)
+                        .accessibilityIdentifier("deleteLocalRecord")
+                        if let deletionError { Text(deletionError).foregroundStyle(.red) }
+                    }
+                }
                 if environment.allowsSampleInSettings {
                     Section("Sample") {
                         Button("Load the sample property") {
@@ -85,6 +100,22 @@ struct SettingsView: View {
                     Button("Done") { dismiss() }
                 }
             }
+        }
+        .alert("Delete local property record?", isPresented: $confirmDelete, presenting: deletingRecord) { record in
+            Button("Delete from This Device", role: .destructive) {
+                Task {
+                    deletionError = nil
+                    do {
+                        try await library.delete(record.id)
+                        dismiss()
+                    } catch {
+                        deletionError = Phrasing.message(for: error)
+                    }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { record in
+            Text("This permanently removes “\(record.name)” and its documents from this device. Exported copies stay where you saved them.")
         }
         #if !os(macOS)
         .sheet(item: $exportFile) { file in

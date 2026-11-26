@@ -29,6 +29,11 @@ final class LibraryScreenModel {
         let library = environment.library
         let now = environment.clock.now()
         do {
+            _ = try await Task.detached { try library.removeAbandonedStaging() }.value
+        } catch {
+            restoreNotice = "AsKept could not clear some abandoned local files."
+        }
+        do {
             let failures = try await Task.detached {
                 var failures = 0
                 for local in try library.records() where local.mode == .held {

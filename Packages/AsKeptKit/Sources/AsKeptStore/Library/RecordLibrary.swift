@@ -36,17 +36,70 @@ public final class RecordLibrary: Sendable {
         try Self.openRecords.withLock { try open(id, cache: &$0) }
     }
 
+    /// Removes one local record as a unit. A cached handle must close before
+    /// the rename. Unopened records need no SQLite connection, even for deletion.
     public func delete(_ id: EntityID) throws {
+        let lock = try lockLibrary()
+        defer { askept_unlock_library(lock) }
+        let directory = directory(for: id)
+        let removed = temporaryDirectory(prefix: ".deleted-")
         try Self.openRecords.withLock { cache in
-            let directory = directory(for: id)
-            guard FileManager.default.fileExists(atPath: directory.path) else { throw StoreError.notFound }
-            let store = try open(id, cache: &cache)
-            try store.requireEditable()
-            try store.retire {
-                try FileManager.default.removeItem(at: directory)
+            let values = try directory.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard values.isDirectory == true, values.isSymbolicLink == false,
+                  FileManager.default.fileExists(atPath: directory.appendingPathComponent("record.sqlite").path)
+            else { throw StoreError.notFound }
+            if let store = cache[directory.path]?.value, store.isOpen {
+                try store.retire { try exchange(directory, removed, replacing: false) }
+            } else {
+                try exchange(directory, removed, replacing: false)
             }
             cache.removeValue(forKey: directory.path)
         }
+        // The record is already removed from the library. Startup can retry this reclamation.
+        do { try FileManager.default.removeItem(at: removed) } catch {}
+    }
+
+    /// Only removes reserved temporary paths at least 24 hours old. An install
+    /// holds a shared lock from before staging creation through normal cleanup.
+    @discardableResult
+    public func removeAbandonedStaging(now: Date = Date()) throws -> Int {
+        let lock = askept_lock_library(root.path, 1)
+        if lock == -EWOULDBLOCK { return 0 }
+        guard lock >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(-lock)) }
+        defer { askept_unlock_library(lock) }
+
+        let files = FileManager.default
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .contentModificationDateKey]
+        var removed = 0
+        var firstFailure: Error?
+        for path in try files.contentsOfDirectory(at: root, includingPropertiesForKeys: Array(keys)) {
+            let name = path.lastPathComponent
+            guard let prefix = [".import-", ".deleted-"].first(where: { name.hasPrefix($0) }) else { continue }
+            let suffix = String(name.dropFirst(prefix.count))
+            guard let id = UUID(uuidString: suffix), id.uuidString.lowercased() == suffix.lowercased() else { continue }
+            do {
+                let values = try path.resourceValues(forKeys: keys)
+                guard values.isDirectory == true, values.isSymbolicLink == false,
+                      let modified = values.contentModificationDate,
+                      now.timeIntervalSince(modified) >= 24 * 60 * 60 else { continue }
+                try files.removeItem(at: path)
+                removed += 1
+            } catch {
+                if firstFailure == nil { firstFailure = error }
+            }
+        }
+        if let firstFailure { throw firstFailure }
+        return removed
+    }
+
+    private func lockLibrary() throws -> Int32 {
+        let lock = askept_lock_library(root.path, 0)
+        guard lock >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(-lock)) }
+        return lock
+    }
+
+    private func temporaryDirectory(prefix: String) -> URL {
+        root.appendingPathComponent(prefix + UUID().uuidString, isDirectory: true)
     }
 
     /// The caller supplies verified blob contents, with the staged record directory as the sink.
@@ -67,8 +120,10 @@ public final class RecordLibrary: Sendable {
         checkpoint: WriteCheckpoint?,
         ingestBlobs: (URL) throws -> Void
     ) throws {
+        let lock = try lockLibrary()
+        defer { askept_unlock_library(lock) }
         let files = FileManager.default
-        let staging = root.appendingPathComponent(".import-\(UUID().uuidString)", isDirectory: true)
+        let staging = temporaryDirectory(prefix: ".import-")
         try files.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { do { try files.removeItem(at: staging) } catch {} }
 

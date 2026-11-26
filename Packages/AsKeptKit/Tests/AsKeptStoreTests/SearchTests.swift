@@ -39,7 +39,6 @@ import Testing
     let attachment = try #require(snapshot.attachments.first)
     #expect(throws: StoreError.held) { try store.importSnapshot(snapshot) }
     #expect(throws: StoreError.held) { try store.rebuildSearchIndex() }
-    #expect(throws: StoreError.held) { try library.delete(archive.recordID) }
     #expect(throws: StoreError.held) {
         try store.attachFile(bytes: Data("must not be stored".utf8), attachment: attachment, now: fixedNow())
     }
