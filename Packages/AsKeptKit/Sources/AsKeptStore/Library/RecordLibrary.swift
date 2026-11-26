@@ -57,10 +57,7 @@ public final class RecordLibrary: Sendable {
         let directory = directory(for: id)
         let removed = temporaryDirectory(prefix: ".deleted-")
         try Self.openRecords.withLock { cache in
-            let values = try directory.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-            guard values.isDirectory == true, values.isSymbolicLink == false,
-                  FileManager.default.fileExists(atPath: directory.appendingPathComponent("record.sqlite").path)
-            else { throw StoreError.notFound }
+            guard try recordDatabase(in: directory) != nil else { throw StoreError.notFound }
             if let store = cache[directory.path]?.value, store.isOpen {
                 try store.retire { try exchange(directory, removed, replacing: false) }
             } else {
@@ -194,16 +191,29 @@ public final class RecordLibrary: Sendable {
         root.appendingPathComponent(id.rawValue, isDirectory: true)
     }
 
+    private func recordDatabase(in directory: URL) throws -> URL? {
+        let files = FileManager.default
+        guard files.fileExists(atPath: directory.path) else { return nil }
+        let folder = try directory.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard folder.isDirectory == true, folder.isSymbolicLink == false else { return nil }
+        let database = directory.appendingPathComponent("record.sqlite")
+        guard files.fileExists(atPath: database.path) else { return nil }
+        let file = try database.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard file.isRegularFile == true, file.isSymbolicLink == false else { return nil }
+        return database
+    }
+
     private func open(_ id: EntityID, cache: inout [String: WeakStore]) throws -> RecordStore {
         let directory = directory(for: id)
+        guard try recordDatabase(in: directory) != nil else { throw StoreError.notFound }
         let path = directory.path
         if let store = cache[path]?.value, store.isOpen {
             try store.checkSchema()
+            try store.checkIdentity(id)
             return store
         }
-        guard FileManager.default.fileExists(atPath: directory.appendingPathComponent("record.sqlite").path)
-        else { throw StoreError.notFound }
         let store = try RecordStore(directory: directory)
+        try store.checkIdentity(id)
         cache = cache.filter { $0.value.value != nil }
         cache[path] = WeakStore(store)
         return store
@@ -211,8 +221,7 @@ public final class RecordLibrary: Sendable {
 
     private func summary(_ id: EntityID, cache: inout [String: WeakStore]) throws -> RecordSummary? {
         let directory = directory(for: id)
-        let database = directory.appendingPathComponent("record.sqlite")
-        guard FileManager.default.fileExists(atPath: database.path) else { return nil }
+        guard let database = try recordDatabase(in: directory) else { return nil }
         do {
             return try open(id, cache: &cache).summary()
         } catch StoreError.newerSchema {

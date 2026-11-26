@@ -69,6 +69,15 @@ public final class RecordStore: Sendable {
         }
     }
 
+    func checkIdentity(_ id: EntityID) throws {
+        let storedID = try withConnection { queue in
+            try queue.read { try String.fetchOne($0, sql: "SELECT id FROM property") }
+        }
+        guard storedID == id.rawValue else {
+            throw StoreError.corruptRecord("The database belongs to a different property directory.")
+        }
+    }
+
     func summary() throws -> RecordSummary {
         try withConnection { try summary(queue: $0) }
     }

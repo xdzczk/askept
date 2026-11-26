@@ -84,6 +84,40 @@ func failedReplacementPreservesEveryOldFile(stage: String) throws {
     #expect(try existing.snapshot().property == property)
 }
 
+@Test(arguments: [true, false])
+func linkedPathsCannotBeOpenedReplacedOrDeletedAsLocalRecords(linkDirectory: Bool) throws {
+    let library = try TestLibrary.make("linked-record-\(linkDirectory)")
+    let other = try TestLibrary.make("linked-source-\(linkDirectory)")
+    var ids = SequentialIDGenerator(start: 1)
+    let property = sampleProperty(&ids)
+    let source = try other.create(property)
+    let summary = try #require(try other.summary(property.id))
+    let files = FileManager.default
+    let directory = library.root.appendingPathComponent(property.id.rawValue, isDirectory: true)
+    let link: URL
+    let target: URL
+    if linkDirectory {
+        link = directory
+        target = source.directory
+    } else {
+        try files.createDirectory(at: directory, withIntermediateDirectories: false)
+        link = directory.appendingPathComponent("record.sqlite")
+        target = source.directory.appendingPathComponent("record.sqlite")
+    }
+    try files.createSymbolicLink(at: link, withDestinationURL: target)
+    let before = try contents(of: source.directory)
+
+    #expect(try library.summary(property.id) == nil)
+    #expect(throws: StoreError.notFound) { try library.open(property.id) }
+    #expect(throws: StoreError.notFound) { try library.delete(property.id) }
+    #expect(throws: StoreError.notFound) {
+        try library.install(RecordSnapshot(property: property), destination: .replace(summary)) { _ in }
+    }
+    #expect(try files.destinationOfSymbolicLink(atPath: link.path) == target.path)
+    #expect(try contents(of: source.directory) == before)
+    #expect(try source.snapshot().property == property)
+}
+
 @Test(arguments: ["completion", "calendar", "seasonal"], ["2027-01-15", "2027-07-01", "2029-07-01"])
 func skipPreviewMatchesTheSavedEventAndPreservesEvidence(form: String, date: String) throws {
     var ids = SequentialIDGenerator(start: 100)

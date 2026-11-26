@@ -409,7 +409,7 @@ private func staleReminder(_ recordID: EntityID) -> String {
 }
 
 @MainActor
-@Test(arguments: ["editable", "held", "unreadable", "newer"])
+@Test(arguments: ["editable", "held", "unreadable", "newer", "wrong-property"])
 func reminderRefreshIsolatesEachProperty(secondMode: String) async throws {
     let center = RecordingReminderCenter()
     let environment = try restoreEnvironment(root: temporaryRoot("reminder-isolation-\(secondMode)"), center: center)
@@ -428,10 +428,18 @@ func reminderRefreshIsolatesEachProperty(secondMode: String) async throws {
 
     try install(first)
     let held = secondMode == "held" ? HeldDocuments(record: Data(), manifest: Data()) : nil
-    if secondMode == "unreadable" {
+    if secondMode == "unreadable" || secondMode == "wrong-property" {
         let directory = library.root.appendingPathComponent(second.property.id.rawValue)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
-        try Data(repeating: 42, count: 512).write(to: directory.appendingPathComponent("record.sqlite"))
+        let database = directory.appendingPathComponent("record.sqlite")
+        if secondMode == "wrong-property" {
+            let original = library.root.appendingPathComponent(first.property.id.rawValue)
+                .appendingPathComponent("record.sqlite")
+            try FileManager.default.copyItem(at: original, to: database)
+            #expect(throws: StoreError.self) { try library.summary(second.property.id) }
+        } else {
+            try Data(repeating: 42, count: 512).write(to: database)
+        }
     } else {
         try install(second, held: held)
         if secondMode == "newer" {
