@@ -1,10 +1,11 @@
 import AsKeptCore
 import AsKeptStore
 import SwiftUI
-import UniformTypeIdentifiers
 
 enum SidebarDestination: Hashable {
     case now
+    case property
+    case search
     case timeline
     case documents
     case contacts
@@ -43,7 +44,7 @@ struct PhoneShell: View {
             .tabItem { Label("Documents", systemImage: "doc") }
 
             NavigationStack {
-                SearchView(property: property)
+                SearchView(library: library, property: property)
             }
             .tabItem { Label("Search", systemImage: "magnifyingglass") }
         }
@@ -62,111 +63,93 @@ struct SplitShell: View {
     let library: LibraryScreenModel
     let property: PropertyScreenModel?
     @Binding var showSettings: Bool
-    @State private var destination: SidebarDestination? = .now
-    @State private var componentID: EntityID?
+    @State private var selected: SidebarDestination? = .now
 
     var body: some View {
         NavigationSplitView {
             sidebar
-        } content: {
-            middle
         } detail: {
-            detail
+            NavigationStack {
+                detail
+            }
+            .id(selected)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Find in property", systemImage: "magnifyingglass") { selected = .search }
+                        .keyboardShortcut("f")
+                        .disabled(selected == .search || property == nil)
+                }
+            }
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Settings", systemImage: "gearshape") { showSettings = true }
+                    .accessibilityIdentifier("settings")
             }
         }
     }
 
     private var sidebar: some View {
-        List(selection: $destination) {
+        List(selection: $selected) {
             Section {
-                propertySwitcher
-            }
-            Section {
-                NavigationLink(value: SidebarDestination.now) { Label("Now", systemImage: "checklist") }
-                NavigationLink(value: SidebarDestination.timeline) { Label("Timeline", systemImage: "clock") }
-                NavigationLink(value: SidebarDestination.documents) { Label("Documents", systemImage: "doc") }
-                NavigationLink(value: SidebarDestination.contacts) { Label("Contacts", systemImage: "person.2") }
-            }
-            if let property {
-                Section("Systems") {
-                    ForEach(property.systems) { system in
-                        NavigationLink(value: SidebarDestination.system(system.id)) { Text(system.name) }
+                Picker("Property", selection: Bindable(library).selectedID) {
+                    ForEach(library.records) { record in
+                        Text(record.name).tag(Optional(record.id))
                     }
                 }
-                Section("Spaces") {
-                    ForEach(property.spaces) { space in
-                        NavigationLink(value: SidebarDestination.space(space.id)) { Text(space.name) }
+                .accessibilityIdentifier("propertySwitcher")
+            }
+            Section {
+                item(.now, "Now", icon: "calendar.badge.clock")
+                item(.property, "Property", icon: "house")
+                item(.timeline, "Timeline", icon: "clock")
+                item(.documents, "Documents", icon: "doc")
+                item(.contacts, "Contacts", icon: "person.2")
+                item(.search, "Search", icon: "magnifyingglass")
+            }
+            if let property {
+                if !property.systems.isEmpty {
+                    Section("Systems") {
+                        ForEach(property.systems) { system in
+                            NavigationLink(value: SidebarDestination.system(system.id)) { Text(system.name) }
+                        }
+                    }
+                }
+                if !property.spaces.isEmpty {
+                    Section("Spaces") {
+                        ForEach(property.spaces) { space in
+                            NavigationLink(value: SidebarDestination.space(space.id)) { Text(space.name) }
+                        }
                     }
                 }
             }
         }
+        .listStyle(.sidebar)
         .navigationTitle("AsKept")
     }
 
-    private var middle: some View {
-        Group {
-            if library.selectedNeedsNewerApp {
-                NewerRecordPage()
-            } else if let property {
-                switch destination ?? .now {
-                case .contacts:
-                    ContactList(property: property)
-                case .system(let id):
-                    ComponentList(property: property, components: property.components(system: id), selection: $componentID)
-                case .space(let id):
-                    ComponentList(property: property, components: property.components(space: id), selection: $componentID)
-                case .now, .timeline, .documents:
-                    ComponentList(property: property, components: property.components, selection: $componentID)
-                }
-            } else {
-                ProgressView("Opening the record")
-            }
-        }
+    private func item(_ destination: SidebarDestination, _ title: LocalizedStringKey, icon: String) -> some View {
+        NavigationLink(value: destination) { Label(title, systemImage: icon) }
     }
 
     @ViewBuilder
     private var detail: some View {
         if library.selectedNeedsNewerApp {
             NewerRecordPage()
-        } else if (destination ?? .now) == .now {
-            NowView(property: property, needsNewerApp: false)
-        } else if destination == .timeline {
-            TimelineView(property: property)
-        } else if destination == .documents {
-            DocumentsView(property: property)
-        } else if destination == .contacts {
-            Text("Select a contact")
-                .foregroundStyle(.secondary)
-        } else if let property, let componentID, property.components.contains(where: { $0.id == componentID }) {
-            ComponentDetail(property: property, id: componentID)
-        } else {
-            Text("Select a component")
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private var propertySwitcher: some View {
-        Picker("Property", selection: Bindable(library).selectedID) {
-            ForEach(library.records) { record in
-                Text(record.needsNewerApp ? "\(record.name) (newer version)" : record.name)
-                    .tag(Optional(record.id))
+        } else if let property {
+            switch selected ?? .now {
+            case .now: NowView(property: property, needsNewerApp: false)
+            case .property: PropertyBrowser(library: library, property: property, showsSwitcher: false)
+            case .timeline: TimelineView(property: property)
+            case .documents: DocumentsView(property: property)
+            case .contacts: ContactList(property: property)
+            case .search: SearchView(library: library, property: property)
+            case .system(let id): ContainerDetail(property: property, container: .system(id))
+            case .space(let id): ContainerDetail(property: property, container: .space(id))
             }
+        } else {
+            ProgressView("Opening the record")
         }
-        .accessibilityIdentifier("propertySwitcher")
-    }
-}
-
-struct PlaceholderPage: View {
-    var title: String
-    var text: String
-
-    var body: some View {
-        ContentUnavailableView(title, systemImage: "square.dashed", description: Text(text))
-            .navigationTitle(title)
     }
 }
 
@@ -177,39 +160,6 @@ struct NewerRecordPage: View {
             systemImage: "arrow.down.doc",
             description: Text("This version will not open it or change it. The file is left as it is.")
         )
-    }
-}
-
-struct SearchView: View {
-    let property: PropertyScreenModel?
-    @State private var query = ""
-    @State private var hits: [SearchHit] = []
-    @State private var searched = false
-
-    var body: some View {
-        List {
-            TextField("Search", text: $query)
-                .accessibilityIdentifier("searchField")
-                .onSubmit { Task { await run() } }
-            Button("Search") { Task { await run() } }
-            if searched && query.isEmpty == false && hits.isEmpty {
-                Text("Nothing in this record matches that.")
-            }
-            ForEach(hits, id: \.id) { hit in
-                VStack(alignment: .leading) {
-                    Text(hit.title)
-                    Text(hit.kind)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-        .navigationTitle("Search")
-    }
-
-    private func run() async {
-        searched = true
-        hits = await property?.search(query) ?? []
     }
 }
 

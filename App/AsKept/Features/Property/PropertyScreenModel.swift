@@ -340,9 +340,9 @@ final class PropertyScreenModel {
         try? maintenance?.previewLogging(ruleID, on: date, today: today)
     }
 
-    func search(_ text: String) async -> [SearchHit] {
+    func search(_ text: String) async throws -> [SearchHit] {
         let store = store
-        return (try? await Task.detached { try store.search(text) }.value) ?? []
+        return try await Task.detached { try store.search(text) }.value
     }
 
     func attach(from source: URL, filename: String, title: String? = nil,

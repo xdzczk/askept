@@ -5,6 +5,7 @@ import SwiftUI
 struct PropertyBrowser: View {
     let library: LibraryScreenModel
     let property: PropertyScreenModel?
+    var showsSwitcher = true
     @State private var editingProperty = false
     @State private var draft = PropertyDraft()
     @State private var addingSpace = false
@@ -38,12 +39,14 @@ struct PropertyBrowser: View {
     private func list(_ property: PropertyScreenModel, snapshot: RecordSnapshot) -> some View {
         List {
             Section {
-                Picker("Property", selection: Bindable(library).selectedID) {
-                    ForEach(library.records) { record in
-                        Text(record.name).tag(Optional(record.id))
+                if showsSwitcher && library.records.count > 1 {
+                    Picker("Property", selection: Bindable(library).selectedID) {
+                        ForEach(library.records) { record in
+                            Text(record.name).tag(Optional(record.id))
+                        }
                     }
+                    .accessibilityIdentifier("propertySwitcher")
                 }
-                .accessibilityIdentifier("propertySwitcher")
                 if property.canEdit {
                     Button("Edit property") {
                         draft = draftFrom(snapshot.property)

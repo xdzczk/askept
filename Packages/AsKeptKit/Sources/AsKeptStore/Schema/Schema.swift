@@ -2,7 +2,7 @@ import Foundation
 import GRDB
 
 enum Schema {
-    static let currentVersion = 2
+    static let currentVersion = 3
     /// "AsKp"
     static let applicationID = 0x41734B70
 
@@ -33,8 +33,16 @@ enum Schema {
             """)
             try database.execute(sql: "PRAGMA user_version = 2")
         }
+        // The derived index also covers contractor website and address. Older v1 records
+        // need this backfill even if they have never been written since v2 was introduced.
+        migrator.registerMigration("v3") { database in
+            if try Bool.fetchOne(database, sql: "SELECT EXISTS (SELECT 1 FROM property)") == true {
+                try SearchIndex.rebuild(database, from: SnapshotReader.read(database))
+            }
+            try database.execute(sql: "PRAGMA user_version = 3")
+        }
         if let failingMigration {
-            migrator.registerMigration("v2-test") { database in
+            migrator.registerMigration("failure-test") { database in
                 try database.execute(sql: failingMigration)
             }
         }
