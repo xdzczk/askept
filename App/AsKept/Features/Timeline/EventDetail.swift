@@ -9,6 +9,10 @@ struct EventDetail: View {
     var body: some View {
         if let event = property.snapshot?.events.first(where: { $0.id == id }) {
             List {
+                RecordHeading(title: event.title) {
+                    Text(RecordDate.label(event.occurredOn))
+                }
+                .recordHeadingRow()
                 Section {
                     LabeledContent("Kind", value: EventEntry.label(event.kind))
                     LabeledContent("Date", value: RecordDate.label(event.occurredOn))
@@ -23,6 +27,11 @@ struct EventDetail: View {
                 }
                 RelatedDocuments(property: property, target: .event(id))
             }
+            .recordList()
+            #if os(iOS)
+            .toolbarTitleDisplayMode(.inline)
+            .toolbar(removing: .title)
+            #endif
             .navigationTitle(event.title)
             .accessibilityIdentifier("eventDetail")
             .modifier(DocumentDrop(property: property, target: .event(id)))
@@ -40,20 +49,38 @@ struct EventRow: View {
     let event: Event
     let property: PropertyScreenModel
     var showSubject = true
+    var attachment: Attachment?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(event.title)
-            Text("\(RecordDate.label(event.occurredOn)) · \(EventEntry.label(event.kind))")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            if showSubject {
-                Text(property.subjectTitle(event.subject))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        HStack(alignment: .top, spacing: RecordSpacing.label) {
+            Image(systemName: icon)
+                .foregroundStyle(BrandColor.accent)
+                .frame(minWidth: 20)
+                .padding(.top, RecordSpacing.tight + 2)
+                .accessibilityHidden(true)
+            RecordRow(title: Text(event.title)) {
+                Text("\(RecordDate.label(event.occurredOn)) · \(EventEntry.label(event.kind))")
+                if showSubject {
+                    Text(property.subjectTitle(event.subject)).font(.caption).foregroundStyle(BrandColor.tertiaryText)
+                }
+            }
+            if let attachment {
+                Spacer(minLength: 0)
+                RecordThumbnail(property: property, attachment: attachment)
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private var icon: String {
+        switch event.kind {
+        case .EventKind.serviced, .EventKind.repaired, .EventKind.refinished: "wrench"
+        case .EventKind.installed, .EventKind.replaced, .EventKind.removed, .EventKind.modified: "shippingbox"
+        case .EventKind.inspected: "checkmark.magnifyingglass"
+        case .EventKind.warrantyClaim: "doc.text"
+        case .EventKind.skipped: "forward.end"
+        default: "text.alignleft"
+        }
     }
 }
 

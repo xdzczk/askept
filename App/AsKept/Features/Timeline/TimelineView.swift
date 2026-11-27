@@ -26,6 +26,7 @@ struct TimelineView: View {
             total + year.months.reduce(0) { $0 + $1.entries.count }
         }
         let kinds = Set(EventEntry.kinds).union(property.snapshot?.events.map { $0.kind.rawValue } ?? []).sorted()
+        let documents = eventDocuments(property.snapshot?.attachments ?? [])
         return List {
             Section {
                 Picker("Kind", selection: $kind) {
@@ -54,36 +55,40 @@ struct TimelineView: View {
             }
             if years.isEmpty {
                 Section {
-                    Text("Nothing is recorded for this filter.")
+                    ContentUnavailableView("No matching events", systemImage: "clock",
+                                           description: Text("Nothing is recorded for this filter."))
+                        .recordHeadingRow()
                 }
             }
             ForEach(years, id: \.year) { year in
-                Section(String(year.year)) {
+                Section {
                     ForEach(year.months, id: \.heading) { month in
-                        if month.undatedWithinYear {
+                        if month.undatedWithinYear || year.months.count > 1 {
                             Text(RecordDate.heading(month))
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        } else if year.months.count > 1 || month.undatedWithinYear {
-                            Text(RecordDate.heading(month))
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(BrandColor.secondaryText)
+                                .accessibilityAddTraits(.isHeader)
+                                .recordRowSurface()
                         }
                         ForEach(month.entries, id: \.event.id) { entry in
                             NavigationLink {
                                 EventDetail(property: property, id: entry.event.id)
                             } label: {
-                                EventRow(event: entry.event, property: property)
+                                EventRow(event: entry.event, property: property, attachment: documents[entry.event.id])
                             }
                             .accessibilityIdentifier("timeline-\(entry.event.id.rawValue)")
+                            .recordRowSurface()
                         }
                     }
+                } header: {
+                    RecordSectionHeading(title: Text(String(year.year)))
                 }
             }
             if count > limit {
                 Button("Show older history") { limit += 100 }
             }
         }
+        .recordList()
         .onChange(of: kind) { limit = 100 }
         .onChange(of: subject) { limit = 100 }
         .sheet(isPresented: $composing) {
@@ -95,6 +100,19 @@ struct TimelineView: View {
                 save: { try await property.logEvent($0) }
             )
         }
+    }
+
+    private func eventDocuments(_ attachments: [Attachment]) -> [EntityID: Attachment] {
+        var result: [EntityID: Attachment] = [:]
+        for attachment in attachments {
+            for link in attachment.links {
+                guard case .event(let id) = link.target else { continue }
+                if result[id] == nil || (result[id]?.kind != .AttachmentKind.photo && attachment.kind == .AttachmentKind.photo) {
+                    result[id] = attachment
+                }
+            }
+        }
+        return result
     }
 }
 
@@ -229,6 +247,7 @@ struct EventForm: View {
                 Button("Delete event…", role: .destructive) { confirmingDeletion = true }
             }
         }
+        .recordForm()
         .disabled(working)
         .navigationTitle(title)
         .toolbar {

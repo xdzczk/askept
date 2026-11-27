@@ -26,6 +26,7 @@ struct ComponentList: View {
                     .accessibilityIdentifier("addComponent")
             }
         }
+        .recordList()
         .navigationTitle("Components")
         .sheet(isPresented: $adding) {
             ComponentForm(property: property, draft: ComponentDraft(), title: "New component") {
@@ -46,15 +47,12 @@ struct ComponentRow: View {
     let component: Component
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(component.name)
+        RecordRow(title: Text(component.name)) {
             Text(component.model ?? ComponentDisplay.kind(component.kind.rawValue))
-                .font(.subheadline).foregroundStyle(.secondary)
             if component.status == .ComponentStatus.retired {
-                Text("Retired").font(.caption).foregroundStyle(.secondary)
+                Text("Retired").font(.caption).foregroundStyle(BrandColor.tertiaryText)
             }
         }
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -108,6 +106,10 @@ struct ComponentDetail: View {
     private func detail(_ component: Component, snapshot: RecordSnapshot) -> some View {
         let preview = property.componentDeletion(id)
         return List {
+            RecordHeading(title: component.name) {
+                if let model = component.model { Text(model) }
+            }
+            .recordHeadingRow()
             Section("Identity") {
                 LabeledContent("Kind", value: ComponentDisplay.kind(component.kind.rawValue))
                 LabeledContent("Status", value: ComponentDisplay.status(component.status))
@@ -115,7 +117,9 @@ struct ComponentDetail: View {
                 if let manufacturer = component.manufacturer { LabeledContent("Manufacturer", value: manufacturer) }
                 if let model = component.model { LabeledContent("Model", value: model) }
                 if let serial = component.serialNumber {
-                    LabeledContent("Serial number", value: serial).textSelection(.enabled)
+                    LabeledContent("Serial number") {
+                        Text(serial).font(.body.monospaced()).textSelection(.enabled)
+                    }
                 }
                 if let parent = snapshot.components.first(where: { $0.id == component.parentID }) {
                     componentLink(parent, caption: "Part of")
@@ -152,7 +156,12 @@ struct ComponentDetail: View {
                 Text("Move or delete the parts of this component before deleting it.").foregroundStyle(.secondary)
             }
         }
+        .recordList()
         .disabled(working)
+        #if os(iOS)
+        .toolbarTitleDisplayMode(.inline)
+        .toolbar(removing: .title)
+        #endif
         .navigationTitle(component.name)
         .modifier(DocumentDrop(property: property, target: .component(id)))
         .toolbar {
@@ -346,6 +355,7 @@ struct ComponentForm: View {
                     }
                 }
             }
+            .recordForm()
             .disabled(working)
             .navigationTitle(title)
             .toolbar {

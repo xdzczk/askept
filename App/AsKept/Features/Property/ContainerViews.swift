@@ -96,6 +96,7 @@ struct ContainersView: View {
                     .accessibilityIdentifier(group == .spaces ? "addSpace" : "addSystem")
             }
         }
+        .recordList()
         .navigationTitle(group.title)
         .sheet(isPresented: $adding) { StructureForm(property: property, group: group, draft: StructureDraft()) }
     }
@@ -109,9 +110,8 @@ private struct ContainerLink: View {
         NavigationLink {
             ContainerDetail(property: property, container: item.ref)
         } label: {
-            VStack(alignment: .leading) {
-                Text(item.draft.name)
-                if !item.draft.kind.isEmpty { Text(item.draft.kind).font(.subheadline).foregroundStyle(.secondary) }
+            RecordRow(title: Text(item.draft.name)) {
+                if !item.draft.kind.isEmpty { Text(item.draft.kind) }
             }
         }
     }
@@ -180,6 +180,7 @@ struct ContainerDetail: View {
                     }
                 }
             }
+            .recordList()
             .disabled(working)
             .navigationTitle(item.draft.name)
             .modifier(DocumentDrop(property: property, target: container.documentTarget))
@@ -279,6 +280,7 @@ private struct StructureForm: View {
                 }
                 TextField("Notes", text: $draft.notes, axis: .vertical)
             }
+            .recordForm()
             .disabled(working)
             .navigationTitle(editing == nil ? group.newTitle : group.editTitle)
             .toolbar {

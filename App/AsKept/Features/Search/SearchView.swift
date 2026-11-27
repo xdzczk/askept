@@ -19,7 +19,7 @@ enum SearchDestination: String, CaseIterable, Identifiable {
         }
     }
 
-    @ViewBuilder
+    @MainActor @ViewBuilder
     func view(id: EntityID, library: LibraryScreenModel, property: PropertyScreenModel) -> some View {
         switch self {
         case .property: PropertyBrowser(library: library, property: property, showsSwitcher: false)
@@ -45,11 +45,27 @@ struct SearchView: View {
     var body: some View {
         List {
             Section {
-                TextField("Search this property", text: $request.query)
-                    .accessibilityIdentifier("searchField")
-                    .focused($focused)
-                    .submitLabel(.search)
-                    .onSubmit { request.submission += 1 }
+                HStack(spacing: RecordSpacing.row) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(BrandColor.tertiaryText)
+                        .accessibilityHidden(true)
+                    TextField("Search this property", text: $request.query)
+                        #if os(iOS)
+                        .textFieldStyle(.plain)
+                        #endif
+                        .accessibilityIdentifier("searchField")
+                        .focused($focused)
+                        .submitLabel(.search)
+                        .onSubmit { request.submission += 1 }
+                    if !request.query.isEmpty {
+                        Button("Clear search", systemImage: "xmark.circle.fill") { request.query = "" }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
+                    }
+                }
+                .padding(RecordSpacing.row)
+                .background(BrandColor.secondaryBackground, in: RoundedRectangle(cornerRadius: RecordSpacing.thumbnailRadius))
+                .recordHeadingRow()
             }
             if request.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 ContentUnavailableView(
@@ -57,8 +73,9 @@ struct SearchView: View {
                     systemImage: "magnifyingglass",
                     description: Text("Try a model number, contractor, photo title, or a detail you remember.")
                 )
+                .recordHeadingRow()
             } else if finishedQuery != request.query {
-                ProgressView("Searching")
+                ProgressView("Searching").recordHeadingRow()
             } else if failed {
                 ContentUnavailableView {
                     Label("Search unavailable", systemImage: "exclamationmark.magnifyingglass")
@@ -67,32 +84,34 @@ struct SearchView: View {
                 } actions: {
                     Button("Try again") { request.submission += 1 }
                 }
+                .recordHeadingRow()
             } else if results.isEmpty {
-                ContentUnavailableView.search(text: request.query)
+                ContentUnavailableView.search(text: request.query).recordHeadingRow()
             } else if let property {
                 ForEach(SearchDestination.allCases) { destination in
                     if let hits = results[destination] {
-                        Section(destination.title) {
+                        Section {
                             ForEach(hits, id: \.id) { hit in
                                 NavigationLink {
                                     destination.view(id: hit.id, library: library, property: property)
                                 } label: {
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(hit.title)
+                                    RecordRow(title: Text(hit.title)) {
                                         if hit.excerpt != hit.title && !hit.excerpt.isEmpty {
-                                            Text(hit.excerpt).font(.subheadline).foregroundStyle(.secondary)
-                                                .lineLimit(2)
+                                            Text(hit.excerpt)
                                         }
                                     }
-                                    .accessibilityElement(children: .combine)
                                 }
                                 .accessibilityIdentifier("search-result-\(destination.rawValue)")
+                                .recordRowSurface()
                             }
+                        } header: {
+                            RecordSectionHeading(title: Text(destination.title))
                         }
                     }
                 }
             }
         }
+        .recordList()
         .navigationTitle("Search")
         .task(id: request) { await search(request) }
         #if os(macOS)

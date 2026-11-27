@@ -107,6 +107,8 @@ struct SplitShell: View {
     private var sidebar: some View {
         List(selection: $selected) {
             Section {
+                AsKeptSignature()
+                    .padding(.vertical, RecordSpacing.row)
                 Picker("Property", selection: Bindable(library).selectedID) {
                     RecordPickerOptions(records: library.records)
                 }
@@ -139,6 +141,7 @@ struct SplitShell: View {
         }
         .listStyle(.sidebar)
         .navigationTitle("AsKept")
+        .navigationSplitViewColumnWidth(min: 200, ideal: 232, max: 310)
     }
 
     private func item(_ destination: SidebarDestination, _ title: LocalizedStringKey, icon: String) -> some View {
