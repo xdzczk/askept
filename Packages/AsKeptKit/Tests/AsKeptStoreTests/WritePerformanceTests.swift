@@ -1,3 +1,4 @@
+import AsKeptArchive
 import AsKeptCore
 @testable import AsKeptStore
 import Foundation
@@ -90,4 +91,30 @@ import Testing
     #expect(final.attachments.contains { $0.id == attachment.id && $0.links == [link] })
     try measure("import snapshot") { try store.importSnapshot(snapshot) }
     #expect(try store.snapshot() == SnapshotReader.canonical(snapshot))
+
+    // The transfer timings include a separate 8 MiB blob and real validation, extraction, and installation.
+    _ = try store.attachFile(bytes: Data(repeating: 42, count: 8 * 1024 * 1024), attachment: attachment, now: now)
+    let expected = try store.snapshot()
+    let workspace = try ArchiveWorkspace()
+    let copy = workspace.url.appendingPathComponent("large.askept")
+    let restored = try TestLibrary.make("long-lived-restored")
+    let exportTime = try clock.measure {
+        try store.withCopySource { snapshot, _, blob in
+            try AsKeptArchive.export(snapshot: snapshot, exportedAt: now, to: copy, blob: blob)
+        }
+    }
+    let restoreTime = try clock.measure {
+        let incoming = try AsKeptArchive.read(from: copy)
+        #expect(incoming.fullyUnderstood)
+        try restored.install(incoming.snapshot, destination: .newRecord) { staged in
+            for file in incoming.blobs.values {
+                _ = try BlobStore.ingest(recordDirectory: staged, source: file, now: now)
+            }
+        }
+    }
+    let openTime = try clock.measure {
+        let reopened = try restored.open(property.id).snapshot()
+        #expect(reopened == expected)
+    }
+    print("Transfer benchmark | \(size(copy.path)) B | export \(exportTime) | restore \(restoreTime) | cold open and read \(openTime)")
 }
