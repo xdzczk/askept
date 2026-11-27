@@ -73,7 +73,8 @@ final class SmokeTests: XCTestCase {
         tapElement(app.buttons["Log work for Inspect the hall"])
         XCTAssertTrue(app.textFields["eventTitle"].waitForExistence(timeout: 6))
         tap("saveEvent", in: app)
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "Last done")).firstMatch.waitForExistence(timeout: 6))
+        XCTAssertTrue(app.textFields["eventTitle"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(element("ruleLastDone", in: app).waitForExistence(timeout: 6))
     }
 
     func testSampleSearchNavigatesToComponentAndDocuments() {

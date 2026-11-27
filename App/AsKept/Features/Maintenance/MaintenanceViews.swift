@@ -268,7 +268,10 @@ struct RuleDetail: View {
                         } else {
                             Text("This rule is paused.")
                         }
-                        if let lastDone = status.lastDone { Text(MaintenancePhrasing.lastDone(lastDone)) }
+                        if let lastDone = status.lastDone {
+                            Text(MaintenancePhrasing.lastDone(lastDone))
+                                .accessibilityIdentifier("ruleLastDone")
+                        }
                         if let last = status.lastResolved, last.outcome == .skipped {
                             Text(MaintenancePhrasing.skipped(rule.title))
                         }
