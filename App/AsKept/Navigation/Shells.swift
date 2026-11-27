@@ -84,7 +84,7 @@ struct SplitShell: View {
         }
         .toolbar {
             #if os(macOS)
-            if property?.canEdit == true {
+            if property?.canEdit == true && selected != .timeline {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Log an event", systemImage: "plus", action: logEvent)
                         .keyboardShortcut("l")
@@ -108,7 +108,7 @@ struct SplitShell: View {
         List(selection: $selected) {
             Section {
                 AsKeptSignature()
-                    .padding(.vertical, RecordSpacing.row)
+                    .padding(.vertical, RecordSpacing.tight)
                 Picker(selection: Bindable(library).selectedID) {
                     RecordPickerOptions(records: library.records)
                 } label: {
@@ -147,7 +147,11 @@ struct SplitShell: View {
         }
         .listStyle(.sidebar)
         .navigationTitle("AsKept")
+        #if os(macOS)
+        .navigationSplitViewColumnWidth(min: 224, ideal: 246, max: 310)
+        #else
         .navigationSplitViewColumnWidth(min: 200, ideal: 232, max: 310)
+        #endif
     }
 
     private func item(_ destination: SidebarDestination, _ title: LocalizedStringKey, icon: String) -> some View {

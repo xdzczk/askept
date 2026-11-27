@@ -46,41 +46,16 @@ struct DocumentsView: View {
             }
         }
         .navigationTitle("Documents")
+        .recordInlineTitle()
     }
 
     private func library(_ property: PropertyScreenModel, snapshot: RecordSnapshot) -> some View {
         let visible = snapshot.attachments.filter { (kind == nil || $0.kind == kind) && scope.includes($0) }
         let choices = DocumentScope.choices(snapshot)
         let kinds = Set(snapshot.attachments.map(\.kind)).sorted { $0.rawValue < $1.rawValue }
+        let filters = [kind.map(DocumentDraft.label), scope.title(in: choices)].compactMap { $0 }
         return List {
-            if property.canEdit {
-                Section {
-                    DocumentIntake(property: property)
-                }
-            }
-            if kinds.count > 1 || kind != nil || !choices.isEmpty {
-                Section {
-                    if kinds.count > 1 || kind != nil {
-                        Picker("Kind", selection: $kind) {
-                            Text("All documents").tag(Vocabulary?.none)
-                            ForEach(kinds, id: \.self) { kind in
-                                Text(DocumentDraft.label(kind)).tag(Optional(kind))
-                            }
-                        }
-                        .recordRowSurface()
-                    }
-                    if !choices.isEmpty {
-                        Picker("Linked to", selection: $scope) {
-                            Text("Everywhere").tag(DocumentScope.all)
-                            Text("Property only").tag(DocumentScope.property)
-                            ForEach(choices) { item in
-                                Text(item.title).tag(DocumentScope.linked(item.id))
-                            }
-                        }
-                        .recordRowSurface()
-                    }
-                }
-            }
+            if !filters.isEmpty { RecordFilterSummary(filters: filters, clear: clearFilters) }
             if visible.isEmpty {
                 ContentUnavailableView(
                     kind == nil && scope == .all ? "No documents yet" : "No matching documents",
@@ -102,17 +77,63 @@ struct DocumentsView: View {
             }
         }
         .recordList()
+        .toolbar {
+            if kinds.count > 1 || kind != nil || !choices.isEmpty {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu("Filter documents", systemImage: "line.3.horizontal.decrease") {
+                        if kinds.count > 1 || kind != nil {
+                            Picker("Kind", selection: $kind) {
+                                Text("All documents").tag(Vocabulary?.none)
+                                ForEach(kinds, id: \.self) { kind in
+                                    Text(DocumentDraft.label(kind)).tag(Optional(kind))
+                                }
+                            }
+                        }
+                        if !choices.isEmpty {
+                            Picker("Linked to", selection: $scope) {
+                                Text("Everywhere").tag(DocumentScope.all)
+                                Text("Property only").tag(DocumentScope.property)
+                                ForEach(choices) { item in
+                                    Text(item.title).tag(DocumentScope.linked(item.id))
+                                }
+                            }
+                        }
+                        if !filters.isEmpty { Button("Clear filters", action: clearFilters) }
+                    }
+                    .accessibilityIdentifier("documentFilters")
+                }
+            }
+            if property.canEdit {
+                ToolbarItem(placement: .primaryAction) {
+                    DocumentIntake(property: property, compact: true)
+                }
+            }
+        }
         .modifier(DocumentDrop(property: property))
         .onChange(of: choices.map(\.id)) { _, ids in
             if case .linked(let target) = scope, !ids.contains(target) { scope = .all }
         }
     }
+
+    private func clearFilters() {
+        kind = nil
+        scope = .all
+    }
+
 }
 
 private enum DocumentScope: Hashable {
     case all
     case property
     case linked(AttachmentLinkTarget)
+
+    func title(in choices: [Choice]) -> String? {
+        switch self {
+        case .all: nil
+        case .property: String(localized: "Property only")
+        case .linked(let id): choices.first { $0.id == id }?.title
+        }
+    }
 
     func includes(_ attachment: Attachment) -> Bool {
         switch self {

@@ -17,6 +17,7 @@ struct TimelineView: View {
             }
         }
         .navigationTitle("Timeline")
+        .recordInlineTitle()
         .accessibilityIdentifier("timeline")
     }
 
@@ -28,31 +29,8 @@ struct TimelineView: View {
         let kinds = Set(EventEntry.kinds).union(property.snapshot?.events.map { $0.kind.rawValue } ?? []).sorted()
         let documents = eventDocuments(property.snapshot?.attachments ?? [])
         return List {
-            Section {
-                Picker("Kind", selection: $kind) {
-                    Text("All kinds").tag("")
-                    ForEach(kinds, id: \.self) { item in
-                        Text(Vocabulary(item).map(EventEntry.label) ?? item).tag(item)
-                    }
-                }
-                Picker("Subject", selection: $subject) {
-                    Text("Everything").tag(SubjectChoice.everything)
-                    Text("The property").tag(SubjectChoice.property)
-                    ForEach(property.spaces) { space in
-                        Text(space.name).tag(SubjectChoice.space(space.id))
-                    }
-                    ForEach(property.systems) { system in
-                        Text(system.name).tag(SubjectChoice.system(system.id))
-                    }
-                    ForEach(property.components) { component in
-                        Text(component.name).tag(SubjectChoice.component(component.id))
-                    }
-                }
-                if property.canEdit {
-                    Button("Log an event") { composing = true }
-                        .accessibilityIdentifier("logEvent")
-                }
-            }
+            let filters = activeFilters(property)
+            if !filters.isEmpty { RecordFilterSummary(filters: filters, clear: clearFilters) }
             if years.isEmpty {
                 Section {
                     ContentUnavailableView("No matching events", systemImage: "clock",
@@ -89,6 +67,36 @@ struct TimelineView: View {
             }
         }
         .recordList()
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu("Filter timeline", systemImage: "line.3.horizontal.decrease") {
+                    Picker("Kind", selection: $kind) {
+                        Text("All kinds").tag("")
+                        ForEach(kinds, id: \.self) { item in
+                            Text(Vocabulary(item).map(EventEntry.label) ?? item).tag(item)
+                        }
+                    }
+                    Picker("Subject", selection: $subject) {
+                        Text("Everything").tag(SubjectChoice.everything)
+                        Text("The property").tag(SubjectChoice.property)
+                        ForEach(property.spaces) { space in Text(space.name).tag(SubjectChoice.space(space.id)) }
+                        ForEach(property.systems) { system in Text(system.name).tag(SubjectChoice.system(system.id)) }
+                        ForEach(property.components) { component in Text(component.name).tag(SubjectChoice.component(component.id)) }
+                    }
+                    if !activeFilters(property).isEmpty { Button("Clear filters", action: clearFilters) }
+                }
+                .accessibilityIdentifier("timelineFilters")
+            }
+            if property.canEdit {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Log an event", systemImage: "plus") { composing = true }
+                        .accessibilityIdentifier("logEvent")
+                        #if os(macOS)
+                        .keyboardShortcut("l")
+                        #endif
+                }
+            }
+        }
         .onChange(of: kind) { limit = 100 }
         .onChange(of: subject) { limit = 100 }
         .sheet(isPresented: $composing) {
@@ -100,6 +108,16 @@ struct TimelineView: View {
                 save: { try await property.logEvent($0) }
             )
         }
+    }
+
+    private func activeFilters(_ property: PropertyScreenModel) -> [String] {
+        [kind.isEmpty ? nil : Vocabulary(kind).map(EventEntry.label) ?? kind, subject.ref.map(property.subjectTitle)]
+            .compactMap { $0 }
+    }
+
+    private func clearFilters() {
+        kind = ""
+        subject = .everything
     }
 
     private func eventDocuments(_ attachments: [Attachment]) -> [EntityID: Attachment] {

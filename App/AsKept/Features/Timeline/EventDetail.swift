@@ -59,9 +59,13 @@ struct EventRow: View {
                 .padding(.top, RecordSpacing.tight + 2)
                 .accessibilityHidden(true)
             RecordRow(title: Text(event.title)) {
-                Text("\(RecordDate.label(event.occurredOn)) · \(EventEntry.label(event.kind))")
-                if showSubject {
-                    Text(property.subjectTitle(event.subject)).font(.caption).foregroundStyle(BrandColor.tertiaryText)
+                Text(RecordDate.label(event.occurredOn))
+                let kind = EventEntry.label(event.kind)
+                Text(showSubject ? "\(kind) · \(property.subjectTitle(event.subject))" : kind)
+                    .font(.caption).foregroundStyle(BrandColor.tertiaryText)
+                if let attachment {
+                    Text(attachment.title ?? attachment.filename)
+                        .font(.caption).foregroundStyle(BrandColor.tertiaryText)
                 }
             }
             if let attachment {
