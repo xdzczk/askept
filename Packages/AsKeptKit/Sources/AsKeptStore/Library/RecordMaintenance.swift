@@ -8,21 +8,46 @@ public struct SkipPreview: Hashable, Sendable {
 /// Only the editable Store provides a maintenance reading to the app.
 public struct RecordMaintenance: Sendable {
     let snapshot: RecordSnapshot
+    private let rules: [EntityID: MaintenanceRule]
+    private let resolutions: [EntityID: [Resolution]]
+
+    init(snapshot: RecordSnapshot) {
+        self.snapshot = snapshot
+        rules = Dictionary(uniqueKeysWithValues: snapshot.maintenanceRules.map { ($0.id, $0) })
+        var byRule: [EntityID: [Resolution]] = [:]
+        for event in snapshot.events {
+            if let id = event.ruleID, let outcome = Outcome.forLinkedEvent(kind: event.kind.rawValue) {
+                byRule[id, default: []].append(Resolution(date: event.occurredOn, outcome: outcome))
+            }
+        }
+        resolutions = byRule
+    }
+
+    public func status(_ rule: MaintenanceRule, today: CivilDate) -> RuleStatus {
+        evaluate(rule, today: today)
+    }
+
+    public func skipPreview(_ rule: MaintenanceRule, on date: CivilDate) -> SkipPreview? {
+        guard status(rule, today: date).pending != nil else { return nil }
+        let resolution = Resolution(date: .day(date), outcome: .skipped)
+        return SkipPreview(actionDate: date, statusAfterSave: evaluate(rule, today: date, adding: resolution))
+    }
+
+    public func logPreview(_ rule: MaintenanceRule, on date: PartialDate, today: CivilDate) -> CivilDate? {
+        evaluate(rule, today: today, adding: Resolution(date: date, outcome: .done)).pending?.opens
+    }
 
     public func status(_ id: EntityID, today: CivilDate) throws -> RuleStatus {
         try status(rule(id), today: today)
     }
 
     public func previewLogging(_ id: EntityID, on date: PartialDate, today: CivilDate) throws -> CivilDate? {
-        let rule = try rule(id)
-        return status(rule, today: today, adding: Resolution(date: date, outcome: .done)).pending?.opens
+        try logPreview(rule(id), on: date, today: today)
     }
 
     public func previewSkipping(_ id: EntityID, on date: CivilDate) throws -> SkipPreview {
-        let rule = try rule(id)
-        guard status(rule, today: date).pending != nil else { throw StoreError.skipNotAvailable }
-        let resolution = Resolution(date: .day(date), outcome: .skipped)
-        return SkipPreview(actionDate: date, statusAfterSave: status(rule, today: date, adding: resolution))
+        guard let preview = try skipPreview(rule(id), on: date) else { throw StoreError.skipNotAvailable }
+        return preview
     }
 
     public func summary(today: CivilDate) -> NowSummary {
@@ -43,17 +68,14 @@ public struct RecordMaintenance: Sendable {
     }
 
     private func rule(_ id: EntityID) throws -> MaintenanceRule {
-        guard let rule = snapshot.maintenanceRules.first(where: { $0.id == id }) else { throw StoreError.notFound }
+        guard let rule = rules[id] else { throw StoreError.notFound }
         return rule
     }
 
-    private func status(_ rule: MaintenanceRule, today: CivilDate, adding resolution: Resolution? = nil) -> RuleStatus {
-        var resolutions = snapshot.events.compactMap { event -> Resolution? in
-            guard event.ruleID == rule.id, let outcome = Outcome.forLinkedEvent(kind: event.kind.rawValue) else { return nil }
-            return Resolution(date: event.occurredOn, outcome: outcome)
-        }
-        if let resolution { resolutions.append(resolution) }
+    private func evaluate(_ rule: MaintenanceRule, today: CivilDate, adding resolution: Resolution? = nil) -> RuleStatus {
+        var history = resolutions[rule.id] ?? []
+        if let resolution { history.append(resolution) }
         return ScheduleEngine.status(schedule: Schedule(jsonText: rule.schedule), leadDays: rule.leadDays,
-                                     resolutions: resolutions, today: today)
+                                     resolutions: history, today: today)
     }
 }

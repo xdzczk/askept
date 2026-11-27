@@ -21,7 +21,7 @@ public enum Timeline {
 
     /// Newest first. Year-only entries are the last group of their year.
     /// A month-only entry follows the dated entries of that month.
-    public static func group(_ events: [Event]) -> [Year] {
+    public static func group(_ events: [Event], limit: Int? = nil) -> [Year] {
         let ordered = events.sorted { lhs, rhs in
             let left = lhs.occurredOn.timelineKey
             let right = rhs.occurredOn.timelineKey
@@ -30,7 +30,7 @@ public enum Timeline {
             return lhs.id > rhs.id
         }
         var years: [Year] = []
-        for event in ordered {
+        for event in ordered.prefix(max(0, limit ?? ordered.count)) {
             let key = event.occurredOn.timelineKey
             if years.last?.year != key.year {
                 years.append(Year(year: key.year, months: []))

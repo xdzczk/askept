@@ -235,7 +235,17 @@ public final class RecordStore: Sendable {
         }
     }
 
-    public func addRule(_ rule: MaintenanceRule) throws { try mutate { $0.maintenanceRules.append(rule) } }
+    public func addRule(_ rule: MaintenanceRule, initialEvent: Event? = nil) throws {
+        try mutate { snapshot in
+            snapshot.maintenanceRules.append(rule)
+            if let initialEvent {
+                guard initialEvent.ruleID == rule.id, initialEvent.subject == rule.subject else {
+                    throw StoreError.eventKindCannotResolve
+                }
+                snapshot.events.append(initialEvent)
+            }
+        }
+    }
     public func updateRule(_ rule: MaintenanceRule) throws {
         try mutate { snapshot in
             guard let index = snapshot.maintenanceRules.firstIndex(where: { $0.id == rule.id }) else {

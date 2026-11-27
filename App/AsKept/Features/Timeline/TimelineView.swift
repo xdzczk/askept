@@ -6,6 +6,7 @@ struct TimelineView: View {
     @State private var kind = ""
     @State private var subject = SubjectChoice.everything
     @State private var composing = false
+    @State private var limit = 100
 
     var body: some View {
         Group {
@@ -20,12 +21,16 @@ struct TimelineView: View {
     }
 
     private func list(_ property: PropertyScreenModel) -> some View {
-        let years = property.timeline(kinds: kind.isEmpty ? [] : [kind], subject: subject.ref)
+        let years = property.timeline(kinds: kind.isEmpty ? [] : [kind], subject: subject.ref, limit: limit + 1)
+        let count = years.reduce(0) { total, year in
+            total + year.months.reduce(0) { $0 + $1.entries.count }
+        }
+        let kinds = Set(EventEntry.kinds).union(property.snapshot?.events.map { $0.kind.rawValue } ?? []).sorted()
         return List {
             Section {
                 Picker("Kind", selection: $kind) {
                     Text("All kinds").tag("")
-                    ForEach(EventEntry.kinds, id: \.self) { item in
+                    ForEach(kinds, id: \.self) { item in
                         Text(Vocabulary(item).map(EventEntry.label) ?? item).tag(item)
                     }
                 }
@@ -75,7 +80,12 @@ struct TimelineView: View {
                     }
                 }
             }
+            if count > limit {
+                Button("Show older history") { limit += 100 }
+            }
         }
+        .onChange(of: kind) { limit = 100 }
+        .onChange(of: subject) { limit = 100 }
         .sheet(isPresented: $composing) {
             EventForm(
                 property: property,
@@ -154,6 +164,7 @@ struct EventForm: View {
     var title: LocalizedStringKey
     var onDelete: (() async throws -> Void)?
     var attachingAfterSave = false
+    var maintenanceRule: MaintenanceRule?
     var save: (EventDraft) async throws -> EntityID
     @Environment(\.dismiss) private var dismiss
     @State private var message: String?
@@ -184,12 +195,23 @@ struct EventForm: View {
                 TextField("Title", text: $draft.title)
                     .focused($titleFocused)
                     .accessibilityIdentifier("eventTitle")
-                OpenVocabularyPicker("Kind", value: $draft.kind, choices: EventEntry.kinds,
-                                     label: { Vocabulary($0).map(EventEntry.label) ?? $0 })
-                SubjectPicker(property: property, subject: $draft.subject)
+                if let maintenanceRule {
+                    LabeledContent("Kind", value: EventEntry.label(maintenanceRule.eventKind))
+                } else {
+                    OpenVocabularyPicker("Kind", value: $draft.kind, choices: EventEntry.kinds,
+                                         label: { Vocabulary($0).map(EventEntry.label) ?? $0 })
+                }
+                if maintenanceRule != nil || draft.ruleID != nil {
+                    LabeledContent("Subject", value: property.subjectTitle(draft.subject))
+                } else {
+                    SubjectPicker(property: property, subject: $draft.subject)
+                }
             }
             Section("Recorded date") {
                 PartialDateFields(draft: $draft.date)
+                if let maintenanceRule, let today = property.today() {
+                    maintenancePreview(maintenanceRule, today: today)
+                }
             }
             Section("Work details") {
                 ContactPicker(property: property, selection: $draft.contactID)
@@ -236,6 +258,18 @@ struct EventForm: View {
         #if os(macOS)
         .onAppear { titleFocused = true }
         #endif
+    }
+
+    @ViewBuilder
+    private func maintenancePreview(_ rule: MaintenanceRule, today: CivilDate) -> some View {
+        if let date = try? EventEntry.partialDate(draft) {
+            if let next = property.logPreview(ruleID: rule.id, on: date, today: today) {
+                Text(MaintenancePhrasing.nextDue(next))
+                    .accessibilityIdentifier("nextDuePreview")
+            } else {
+                Text("No next date is available for this rule.")
+            }
+        }
     }
 
     private func commit(attach: Bool = false) {
@@ -292,4 +326,4 @@ private enum SubjectChoice: Hashable {
     }
 }
 
-extension Event: Identifiable {}
+extension Event: @retroactive Identifiable {}

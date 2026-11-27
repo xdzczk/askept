@@ -20,6 +20,22 @@ enum MaintenancePhrasing {
         }
     }
 
+    static func status(_ phase: RuleStatus.Phase, occurrence: Occurrence?) -> String {
+        guard let occurrence else {
+            if phase == .unsupported { return String(localized: "This schedule needs a newer version of AsKept.") }
+            return String(localized: "No due date yet.")
+        }
+        let date = Timeline.label(.day(occurrence.opens))
+        if occurrence.opens != occurrence.closes {
+            let end = Timeline.label(.day(occurrence.closes))
+            if phase == .overdue { return String(localized: "Window ended \(end)") }
+            return String(localized: "Window: \(date) to \(end)")
+        }
+        if phase == .overdue { return String(localized: "Overdue since \(date)") }
+        if phase == .due { return String(localized: "Due today") }
+        return String(localized: "Due \(date)")
+    }
+
     static func skipped(_ title: String) -> String {
         "\(title) was skipped. It was not done."
     }
@@ -82,79 +98,83 @@ struct RuleDraft: Hashable, Sendable {
     var form: ScheduleForm = .completion
     var count = "12"
     var unit: Schedule.Interval.Unit = .month
-    var start = ""
+    var start = PartialDateDraft()
     var earlyDays = ""
     var leadDays = "14"
-    var lastDone = ""
-    var lastDonePrecision: DatePrecision = .day
+    var lastDone = PartialDateDraft()
     var instructions = ""
+    var contactID: EntityID?
+    var isActive = true
     var windowFrom = "10-01"
     var windowTo = "11-15"
 
-    static func preset(_ name: String) -> RuleDraft {
-        var draft = RuleDraft()
-        switch name {
-        case "weekly":
-            draft.count = "1"
-            draft.unit = .week
-            draft.form = .calendar
-            draft.earlyDays = "0"
-            draft.leadDays = "0"
-        case "monthly":
-            draft.count = "1"
-            draft.unit = .month
-            draft.form = .calendar
-            draft.earlyDays = "3"
-            draft.leadDays = "3"
-        case "quarterly":
-            draft.count = "3"
-            draft.unit = .month
-            draft.form = .calendar
-            draft.earlyDays = "9"
-            draft.leadDays = "9"
-        case "six-month":
-            draft.count = "6"
-            draft.unit = .month
-            draft.form = .calendar
-            draft.earlyDays = "18"
-            draft.leadDays = "14"
-        case "yearly":
-            draft.count = "1"
-            draft.unit = .year
-            draft.form = .calendar
-            draft.earlyDays = "36"
-            draft.leadDays = "14"
-        case "24-month":
-            draft.count = "24"
-            draft.unit = .month
-            draft.form = .calendar
-            draft.earlyDays = "72"
-            draft.leadDays = "14"
-        case "seasonal":
-            draft.form = .seasonal
-            draft.earlyDays = "36"
-            draft.leadDays = "14"
-        default:
-            break
+    init(subject: SubjectRef = .property, today: CivilDate? = nil) {
+        self.subject = subject
+        start = PartialDateDraft(today.map(PartialDate.day))
+    }
+
+    init?(_ rule: MaintenanceRule) {
+        self.init(subject: rule.subject)
+        title = rule.title
+        kind = rule.eventKind.rawValue
+        leadDays = String(rule.leadDays)
+        instructions = rule.instructions ?? ""
+        contactID = rule.contactID
+        isActive = rule.isActive
+        switch Schedule(jsonText: rule.schedule) {
+        case .completion(let interval, let date):
+            count = String(interval.count)
+            unit = interval.unit
+            start = PartialDateDraft(date.map(PartialDate.day))
+        case .calendar(let interval, let date, let early):
+            form = .calendar
+            count = String(interval.count)
+            unit = interval.unit
+            start = PartialDateDraft(.day(date))
+            earlyDays = String(early)
+        case .seasonal(let window, let date, let early):
+            form = .seasonal
+            windowFrom = window.from.isoText
+            windowTo = window.to.isoText
+            start = PartialDateDraft(.day(date))
+            earlyDays = String(early)
+        case .unsupported:
+            return nil
         }
-        return draft
+    }
+
+    func preview(today: CivilDate, pastEvents: [Event]) throws -> RuleStatus {
+        var history = pastEvents.compactMap { event in
+            Outcome.forLinkedEvent(kind: event.kind.rawValue).map { Resolution(date: event.occurredOn, outcome: $0) }
+        }
+        if let done = try lastDone.optionalDate() { history.append(Resolution(date: done, outcome: .done)) }
+        return ScheduleEngine.status(schedule: try schedule(), leadDays: try lead(), resolutions: history, today: today)
+    }
+
+    var reminderLimit: Int? {
+        do {
+            switch try schedule() {
+            case .calendar(_, _, let early), .seasonal(_, _, let early): return early
+            default: return nil
+            }
+        } catch { return nil }
     }
 
     func schedule() throws -> Schedule {
         switch form {
         case .completion:
             let every = try interval()
-            return .completion(every: every, start: optionalDay(start))
+            return .completion(every: every, start: try startDay())
         case .calendar:
             let every = try interval()
-            guard let start = optionalDay(start) else { throw FormError.date }
+            guard let start = try startDay() else { throw FormError.date }
             let early = try early(for: every)
             return .calendar(every: every, start: start, earlyDays: early)
         case .seasonal:
             guard let from = MonthDay(isoText: windowFrom), let to = MonthDay(isoText: windowTo) else {
                 throw FormError.date
             }
-            guard let start = optionalDay(start) else { throw FormError.date }
+            guard let start = try startDay() else { throw FormError.date }
             let window = Schedule.SeasonalWindow(from: from, to: to)
             let early = try seasonalEarly(window)
             return .seasonal(window: window, start: start, earlyDays: early)
@@ -173,21 +193,8 @@ struct RuleDraft: Hashable, Sendable {
         return lead
     }
 
-    func recordedLastDone() throws -> PartialDate? {
-        let text = lastDone.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return nil }
-        var entry = EventDraft(precision: lastDonePrecision)
-        let parts = text.split(separator: "-").map(String.init)
-        entry.year = parts.first ?? ""
-        entry.month = parts.count > 1 ? parts[1] : ""
-        entry.day = parts.count > 2 ? parts[2] : ""
-        if lastDonePrecision == .year { entry.month = ""; entry.day = "" }
-        if lastDonePrecision == .month { entry.day = "" }
-        return try EventEntry.partialDate(entry)
-    }
-
     private func interval() throws -> Schedule.Interval {
-        guard let count = Int(count), count >= 1 else { throw FormError.date }
+        guard let count = Int(count), Schedule.minimumGapDays(every: .init(count: count, unit: unit)) != nil else { throw FormError.interval }
         return Schedule.Interval(count: count, unit: unit)
     }
 
@@ -195,13 +202,13 @@ struct RuleDraft: Hashable, Sendable {
         let text = earlyDays.trimmingCharacters(in: .whitespacesAndNewlines)
         let early: Int
         if text.isEmpty {
-            guard let suggested = Schedule.suggestedEarlyDays(every: every) else { throw FormError.date }
+            guard let suggested = Schedule.suggestedEarlyDays(every: every) else { throw FormError.interval }
             early = suggested
         } else {
-            guard let value = Int(text), value >= 0 else { throw FormError.date }
+            guard let value = Int(text), value >= 0 else { throw FormError.earlyWindow }
             early = value
         }
-        guard let gap = Schedule.minimumGapDays(every: every), early < gap else { throw FormError.date }
+        guard let gap = Schedule.minimumGapDays(every: every), early < gap else { throw FormError.earlyWindow }
         return early
     }
 
@@ -209,13 +216,13 @@ struct RuleDraft: Hashable, Sendable {
         let text = earlyDays.trimmingCharacters(in: .whitespacesAndNewlines)
         let early = text.isEmpty ? Schedule.suggestedEarlyDays(window: window) : (Int(text) ?? -1)
         let gap = Schedule.seasonalGapDays(from: window.from, to: window.to)
-        guard early >= 0, early < gap else { throw FormError.date }
+        guard early >= 0, early < gap else { throw FormError.earlyWindow }
         return early
     }
 
-    private func optionalDay(_ text: String) -> CivilDate? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        return CivilDate(isoText: trimmed)
+    private func startDay() throws -> CivilDate? {
+        guard let date = try start.optionalDate() else { return nil }
+        if case .day(let day) = date { return day }
+        throw FormError.date
     }
 }

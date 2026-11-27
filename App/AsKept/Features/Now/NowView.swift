@@ -1,105 +1,119 @@
 import AsKeptCore
 import SwiftUI
 
-/// A reading of the maintenance engine. Logging, skipping, and reminders come later.
 struct NowView: View {
     let property: PropertyScreenModel?
     let needsNewerApp: Bool
+    var openSettings: () -> Void = {}
+    @AppStorage(ExportLog.revisionKey) private var exportRevision = 0
 
     var body: some View {
         Group {
             if needsNewerApp {
-                ContentUnavailableView(
-                    "This record needs a newer version of AsKept",
-                    systemImage: "arrow.down.doc",
-                    description: Text("This version will not open it, change it, or give maintenance guidance for it. The file is left as it is.")
-                )
-            } else if property?.isHeld == true {
-                List {
-                    Text(NowSummary.heldNotice)
-                        .accessibilityIdentifier("heldMaintenanceNotice")
-                    if let today = property?.today(), let reminder = copyReminder(today: today) {
-                        Text(reminder).foregroundStyle(.secondary)
+                NewerRecordPage()
+            } else if let property, let snapshot = property.snapshot {
+                if property.isHeld {
+                    List {
+                        Text(Phrasing.heldMaintenanceNotice)
+                            .accessibilityIdentifier("heldMaintenanceNotice")
+                        if let today = property.today() { copyReminder(snapshot, today: today) }
                     }
+                } else if let summary = property.summaryForToday(), let today = property.today() {
+                    overview(property, snapshot: snapshot, summary: summary, today: today)
+                } else {
+                    ContentUnavailableView(
+                        "The property date is unavailable",
+                        systemImage: "calendar.badge.exclamationmark",
+                        description: Text("Check the time zone in the property details.")
+                    )
                 }
-            } else if let property, let summary = property.summaryForToday(), let today = property.today() {
-                list(summary, today: today)
-            } else if property?.snapshot == nil {
-                ContentUnavailableView("No property open", systemImage: "house")
             } else {
-                ContentUnavailableView(
-                    "Today is not available",
-                    systemImage: "calendar.badge.exclamationmark",
-                    description: Text("The property's time zone is not an IANA name, so this version will not guess a date.")
-                )
+                ProgressView("Opening the record")
             }
         }
         .navigationTitle("Now")
     }
 
-    @ViewBuilder
-    private func list(_ summary: NowSummary, today: CivilDate) -> some View {
+    private func overview(_ property: PropertyScreenModel, snapshot: RecordSnapshot, summary: NowSummary, today: CivilDate) -> some View {
         List {
             Section {
-                Text("Today at the property is \(today.isoText).")
-                    .foregroundStyle(.secondary)
-            }
-            if summary.isAllClear {
-                Text("All clear")
-            }
-            if let reminder = copyReminder(today: today) {
-                Text(reminder)
-                    .foregroundStyle(.secondary)
-            }
-            if !summary.needsAttention.isEmpty {
-                Section(MaintenancePhrasing.phase(.overdue, count: summary.needsAttention.count)) {
-                    ForEach(summary.needsAttention, id: \.ruleID) { item in
-                        VStack(alignment: .leading) {
-                            Text(item.title)
-                            Text(item.phase.rawValue)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                            if let property {
-                                MaintenanceActions(property: property, ruleID: item.ruleID)
-                            }
-                        }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(snapshot.property.name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    Text(Timeline.label(.day(today))).foregroundStyle(.secondary)
+                }
+                if summary.isAllClear {
+                    Label("All clear", systemImage: "checkmark.circle").font(.headline)
+                    if snapshot.maintenanceRules.isEmpty && snapshot.warranties.isEmpty {
+                        Text("Maintenance and warranty dates will appear here as you add them.")
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
-            if !summary.comingUp.isEmpty {
-                Section(MaintenancePhrasing.phase(.upcoming, count: summary.comingUp.count)) {
-                    ForEach(summary.comingUp, id: \.ruleID) { item in
-                        VStack(alignment: .leading) {
-                            Text(item.title)
-                            if let property {
-                                MaintenanceActions(property: property, ruleID: item.ruleID)
-                            }
-                        }
-                    }
-                }
-            }
+            items("Needs attention", summary.needsAttention, property: property)
+            items("Coming up", summary.comingUp, property: property)
             if !summary.expiringWarranties.isEmpty {
-                Section("Warranties") {
+                Section("Expiring warranties") {
                     ForEach(summary.expiringWarranties, id: \.warrantyID) { item in
-                        Text("\(item.title) ends \(item.endsOn.isoText)")
+                        if let warranty = snapshot.warranties.first(where: { $0.id == item.warrantyID }),
+                           let date = warranty.endsOn {
+                            NavigationLink {
+                                WarrantyDetail(property: property, id: warranty.id)
+                            } label: {
+                                VStack(alignment: .leading) {
+                                    Text(property.subjectTitle(.component(warranty.componentID)))
+                                    Text("\(warranty.provider ?? String(localized: "Warranty")) ends \(Timeline.label(date))")
+                                        .font(.subheadline).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
                     }
                 }
             }
             if summary.hasUnsupportedRule {
-                Text("A rule in this record cannot be evaluated by this version, so this is not all clear.")
+                Label("Some maintenance dates could not be evaluated.", systemImage: "exclamationmark.circle")
+            }
+            copyReminder(snapshot, today: today)
+        }
+    }
+
+    @ViewBuilder
+    private func items(_ title: LocalizedStringKey, _ rows: [NowItem], property: PropertyScreenModel) -> some View {
+        if !rows.isEmpty {
+            Section(title) {
+                ForEach(rows, id: \.ruleID) { item in
+                    VStack(alignment: .leading, spacing: 8) {
+                        NavigationLink {
+                            RuleDetail(property: property, id: item.ruleID)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(item.title).font(.headline)
+                                Text(MaintenancePhrasing.status(item.phase, occurrence: item.occurrence))
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        }
+                        MaintenanceActions(property: property, ruleID: item.ruleID)
+                    }
+                }
             }
         }
     }
 
-    private func copyReminder(today: CivilDate) -> String? {
-        guard let snapshot = property?.snapshot,
-              let created = snapshot.property.createdAt.civilDate(inTimeZone: snapshot.property.timeZone) else {
-            return nil
+    @ViewBuilder
+    private func copyReminder(_ snapshot: RecordSnapshot, today: CivilDate) -> some View {
+        if copyIsDue(snapshot, today: today, revision: exportRevision) {
+            Section("Copies") {
+                Label("Make a fresh copy of this property", systemImage: "externaldrive")
+                Text("It has been at least 90 days since this property was created or last exported here.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                Button("Open copy settings", action: openSettings)
+            }
         }
-        let last = ExportLog.lastExport(snapshot.property.id)?.civilDate(inTimeZone: snapshot.property.timeZone)
-        guard ExportFreshness.needsACopyReminder(lastExport: last, recordCreated: created, today: today) else {
-            return nil
-        }
-        return "This record has not been copied out for 90 days. A copy is a file you keep. It is not shared with another device."
+    }
+
+    private func copyIsDue(_ snapshot: RecordSnapshot, today: CivilDate, revision: Int) -> Bool {
+        let zone = snapshot.property.timeZone
+        guard let created = snapshot.property.createdAt.civilDate(inTimeZone: zone) else { return false }
+        let last = ExportLog.lastExport(snapshot.property.id)?.civilDate(inTimeZone: zone)
+        return ExportFreshness.needsACopyReminder(lastExport: last, recordCreated: created, today: today)
     }
 }

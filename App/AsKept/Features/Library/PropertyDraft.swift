@@ -11,6 +11,28 @@ struct PropertyDraft: Equatable {
     var builtYear = ""
     var notes = ""
 
+    static var localDefaults: PropertyDraft {
+        let locale = Locale.current
+        return PropertyDraft(
+            countryCode: locale.region?.identifier ?? "",
+            timeZone: TimeZone.current.identifier,
+            currencyCode: locale.currency?.identifier ?? "EUR"
+        )
+    }
+
+    static func from(_ property: Property) -> PropertyDraft {
+        PropertyDraft(
+            name: property.name,
+            kind: property.kind ?? "",
+            address: property.address ?? "",
+            countryCode: property.countryCode ?? "",
+            timeZone: property.timeZone,
+            currencyCode: property.currencyCode,
+            builtYear: property.builtYear.map(String.init) ?? "",
+            notes: property.notes ?? ""
+        )
+    }
+
     func make(id: EntityID, now: Instant) throws -> Property {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty else { throw FormError.emptyName }

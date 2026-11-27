@@ -4,9 +4,11 @@ import AsKeptStore
 
 /// Sentences the app shows. Later milestones add maintenance phrasing here.
 enum Phrasing {
+    static let heldMaintenanceNotice = String(localized: "This record was written by a newer version of AsKept. Some maintenance information may not be understood by this version. Update AsKept to restore maintenance guidance.")
+
     static let heldNotice = "This record was written by a newer version of AsKept. It can be viewed and exported here, but not changed until this app is updated."
 
-    static func message(for error: Error) -> String {
+    static func message(for error: Error, fallback: String = String(localized: "The record could not be saved.")) -> String {
         if let form = error as? FormError {
             return form.message
         }
@@ -41,7 +43,7 @@ enum Phrasing {
             }
         }
         guard let error = error as? StoreError else {
-            return "The record could not be saved."
+            return fallback
         }
         switch error {
         case .notFound:
@@ -89,6 +91,8 @@ enum FormError: Error, Equatable {
     case date
     case cost
     case lead
+    case interval
+    case earlyWindow
     case warrantyDates
     case cameraPermission
     case cameraUnavailable
@@ -110,6 +114,10 @@ enum FormError: Error, Equatable {
             "Enter the date at the precision you know: a year, a month, or a day."
         case .cost:
             "Enter an amount using the decimal separator for this device and the currency’s usual number of decimal places."
+        case .interval:
+            "Enter a positive repeat interval in the selected unit."
+        case .earlyWindow:
+            "Enter an early window that is shorter than the gap between scheduled dates."
         case .lead:
             "The lead has to be zero or more, and no longer than the early window."
         case .warrantyDates:

@@ -49,12 +49,15 @@ struct PartialDateDraft: Hashable, Sendable {
 
 struct PartialDateFields: View {
     @Binding var draft: PartialDateDraft
+    var allowsPartial = true
 
     var body: some View {
-        Picker("Date precision", selection: $draft.precision) {
-            Text("Year only").tag(DatePrecision.year)
-            Text("Month and year").tag(DatePrecision.month)
-            Text("Full date").tag(DatePrecision.day)
+        if allowsPartial {
+            Picker("Date precision", selection: $draft.precision) {
+                Text("Year only").tag(DatePrecision.year)
+                Text("Month and year").tag(DatePrecision.month)
+                Text("Full date").tag(DatePrecision.day)
+            }
         }
         TextField("Year", text: $draft.year)
             .numericEntry()

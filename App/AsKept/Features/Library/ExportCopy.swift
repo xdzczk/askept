@@ -10,8 +10,10 @@ import UIKit
 #endif
 
 enum ExportLog {
+    static let revisionKey = "askept.lastExportRevision"
     static func remember(_ id: EntityID, at instant: Instant, defaults: UserDefaults = .standard) {
         defaults.set(instant.isoText, forKey: key(id))
+        defaults.set(defaults.integer(forKey: revisionKey) &+ 1, forKey: revisionKey)
     }
 
     static func lastExport(_ id: EntityID, defaults: UserDefaults = .standard) -> Instant? {

@@ -22,7 +22,7 @@ struct PhoneShell: View {
     var body: some View {
         TabView {
             NavigationStack {
-                NowView(property: property, needsNewerApp: library.selectedNeedsNewerApp)
+                NowView(property: property, needsNewerApp: library.selectedNeedsNewerApp, openSettings: { showSettings = true })
                     .toolbar { settingsButton }
             }
             .tabItem { Label("Now", systemImage: "checklist") }
@@ -129,7 +129,10 @@ struct SplitShell: View {
     }
 
     private func item(_ destination: SidebarDestination, _ title: LocalizedStringKey, icon: String) -> some View {
-        NavigationLink(value: destination) { Label(title, systemImage: icon) }
+        NavigationLink(value: destination) {
+            Label(title, systemImage: icon)
+        }
+        .accessibilityIdentifier("sidebar-\(icon)")
     }
 
     @ViewBuilder
@@ -138,7 +141,7 @@ struct SplitShell: View {
             NewerRecordPage()
         } else if let property {
             switch selected ?? .now {
-            case .now: NowView(property: property, needsNewerApp: false)
+            case .now: NowView(property: property, needsNewerApp: false, openSettings: { showSettings = true })
             case .property: PropertyBrowser(library: library, property: property, showsSwitcher: false)
             case .timeline: TimelineView(property: property)
             case .documents: DocumentsView(property: property)
@@ -163,9 +166,9 @@ struct NewerRecordPage: View {
     }
 }
 
-extension Attachment: Identifiable {}
-extension Space: Identifiable {}
-extension System: Identifiable {}
-extension Component: Identifiable {}
-extension Contact: Identifiable {}
-extension RecordSummary: Identifiable {}
+extension Attachment: @retroactive Identifiable {}
+extension Space: @retroactive Identifiable {}
+extension System: @retroactive Identifiable {}
+extension Component: @retroactive Identifiable {}
+extension Contact: @retroactive Identifiable {}
+extension RecordSummary: @retroactive Identifiable {}
