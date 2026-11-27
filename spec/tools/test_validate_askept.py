@@ -80,6 +80,12 @@ class CentralDirectoryTests(unittest.TestCase):
                 object_json(payload)
         self.assertEqual(object_json(br'{"x":"[[[{}\"]]]]"}'), {"x": '[[[{}"]]]]'})
 
+    def test_json_strings_require_unicode_scalars(self):
+        for payload in (br'{"\ud800": 1}', br'{"future": [{"name": "\uDC00"}]}'):
+            with self.assertRaisesRegex(InvalidArchive, "unpaired Unicode surrogate"):
+                object_json(payload)
+        self.assertEqual(object_json(br'{"\ud83d\ude00": "\\ud800"}'), {"😀": r"\ud800"})
+
     def test_multidisk(self):
         data = bytearray(self.golden)
         struct.pack_into("<H", data, len(data) - EOCD_SIZE + 4, 1)

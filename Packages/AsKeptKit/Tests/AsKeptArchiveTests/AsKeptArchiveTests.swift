@@ -93,7 +93,7 @@ import Testing
     property["future_field"] = "kept"
     object["property"] = property
     let data = JSONTextProbe.data(from: object)
-    #expect(RecordJSONProbe.isFullyUnderstood(data) == false)
+    #expect(try RecordJSONProbe.isFullyUnderstood(data) == false)
 }
 
 @Test func anUnknownScheduleAndEventKindStayEditable() throws {
@@ -117,7 +117,7 @@ import Testing
     let data = try RecordJSONProbe.encode(snapshot)
     let decoded = try RecordJSONProbe.decode(data)
     #expect(decoded.events.contains { $0.kind.rawValue == "painted" })
-    #expect(RecordJSONProbe.isFullyUnderstood(data))
+    #expect(try RecordJSONProbe.isFullyUnderstood(data))
 }
 
 private func understoodMinorArchive() throws -> Data {
@@ -172,8 +172,10 @@ private func fixtureArchive(manifest: Data, record: Data, blobs: [String: Data])
 /// Test access to internal archive pieces. The types stay internal; these wrappers are in the test module via @testable.
 enum RecordJSONProbe {
     static func encode(_ snapshot: RecordSnapshot) throws -> Data { try RecordJSON.encode(snapshot) }
-    static func decode(_ data: Data) throws -> RecordSnapshot { try RecordJSON.decode(data) }
-    static func isFullyUnderstood(_ data: Data) -> Bool { RecordJSON.isFullyUnderstood(data) }
+    static func decode(_ data: Data) throws -> RecordSnapshot { try RecordJSON.decode(data).snapshot }
+    static func isFullyUnderstood(_ data: Data) throws -> Bool {
+        try RecordJSON.decode(data).isFullyUnderstood(data)
+    }
 }
 
 enum JSONTextProbe {
@@ -378,6 +380,70 @@ func duplicateJSONMembersAreRejectedInCopiesAndRetainedDocuments(_ fault: String
     snapshot.maintenanceRules[0].schedule = #"{"type": "other", "\u0074ype": "interval"}"#
     #expect(throws: ArchiveError.invalidRecord) {
         try AsKeptArchive.export(snapshot: snapshot, blobs: DemoProperty.blobs, exportedAt: archiveTestInstant)
+    }
+}
+
+@Test func exportCannotSilentlyCollapseEquivalentScheduleMemberNames() throws {
+    var snapshot = DemoProperty.make()
+    snapshot.maintenanceRules[0].schedule = #"{"type": "future", "\u00e9": 1, "e\u0301": 2}"#
+    #expect(throws: ArchiveError.invalidRecord) {
+        try AsKeptArchive.export(snapshot: snapshot, blobs: DemoProperty.blobs, exportedAt: archiveTestInstant)
+    }
+}
+
+@Test func canonicallyEquivalentScheduleMemberNamesKeepTheOriginalArchiveHeld() throws {
+    let original = try AsKeptArchive.read(AsKeptArchive.export(
+        snapshot: DemoProperty.make(), blobs: DemoProperty.blobs, exportedAt: archiveTestInstant
+    ))
+    var record = String(decoding: original.recordJSON, as: UTF8.self)
+    let schedule = try #require(record.range(of: #""schedule": {"#))
+    let type = try #require(record.range(of: #""type": "interval""#, range: schedule.upperBound..<record.endIndex))
+    record.replaceSubrange(type, with: #""type": "future", "\u00e9": 1, "e\u0301": 2"#)
+    var manifest = try #require(JSONSerialization.jsonObject(with: original.manifestJSON) as? [String: Any])
+    manifest["format_version"] = "1.1"
+    let document = Data(record.utf8)
+    let archive = try rewrite(original, manifest: manifest, record: document, blobs: original.blobs)
+    let restored = try AsKeptArchive.read(archive)
+    #expect(!restored.fullyUnderstood)
+    #expect(restored.recordJSON == document)
+
+    let workspace = try ArchiveWorkspace()
+    for (hash, bytes) in restored.blobs {
+        try bytes.write(to: workspace.url.appendingPathComponent(hash))
+    }
+    let retained = try AsKeptArchive.readRetained(manifest: restored.manifestJSON, record: document) { hash in
+        workspace.url.appendingPathComponent(hash)
+    }
+    #expect(!retained.fullyUnderstood)
+    let destination = workspace.url.appendingPathComponent("copy.askept")
+    try AsKeptArchive.reexport(manifest: retained.manifestJSON, record: retained.recordJSON, to: destination) { hash in
+        workspace.url.appendingPathComponent(hash)
+    }
+    let reopened = try AsKeptArchive.read(from: destination)
+    #expect(!reopened.fullyUnderstood)
+    #expect(reopened.recordJSON == document)
+    #expect(reopened.manifestJSON == restored.manifestJSON)
+    if let folder = ProcessInfo.processInfo.environment["ASKEPT_VALIDATOR_OUTPUT"] {
+        let root = URL(fileURLWithPath: folder, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try archive.write(to: root.appendingPathComponent("swift-canonically-equivalent-keys.askept"))
+    }
+}
+
+@Test func archivesWithUnpairedSurrogateEscapesAreRejected() throws {
+    let original = try AsKeptArchive.read(AsKeptArchive.export(
+        snapshot: DemoProperty.make(), blobs: DemoProperty.blobs, exportedAt: archiveTestInstant
+    ))
+    var record = String(decoding: original.recordJSON, as: UTF8.self)
+    try insertMembers(#""future": [{"value": "\uD800"}],"#, after: "{", in: &record)
+    let manifest = try #require(JSONSerialization.jsonObject(with: original.manifestJSON) as? [String: Any])
+    let archive = try rewrite(original, manifest: manifest, record: Data(record.utf8), blobs: original.blobs)
+    #expect(throws: (any Error).self) { try AsKeptArchive.read(archive) }
+
+    if let folder = ProcessInfo.processInfo.environment["ASKEPT_VALIDATOR_OUTPUT"] {
+        let root = URL(fileURLWithPath: folder, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try archive.write(to: root.appendingPathComponent("reject-unpaired-json-surrogate.askept"))
     }
 }
 

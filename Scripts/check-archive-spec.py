@@ -33,6 +33,7 @@ def main(args):
         generated / "swift.askept",
         generated / "swift-clone.askept",
         generated / "swift-distinct-json-keys.askept",
+        generated / "swift-canonically-equivalent-keys.askept",
     ]
     for file in accepted:
         manifest, record = validate(file)
@@ -45,6 +46,8 @@ def main(args):
     duplicate_cases = {"manifest", "record", "nested", "schedule", "unknown", "escaped", "identical", "conflicting"}
     if any(not (generated / f"reject-duplicate-json-{case}.askept").is_file() for case in duplicate_cases):
         return "Swift archive tests did not generate all duplicate JSON fixtures"
+    if not (generated / "reject-unpaired-json-surrogate.askept").is_file():
+        return "Swift archive tests did not generate the unpaired surrogate fixture"
     for file in [*rejected, forward / "newer-major.askept"]:
         try:
             validate(file)

@@ -84,21 +84,21 @@ public enum AsKeptArchive {
         let workspace = try ArchiveWorkspace()
         let file = workspace.url.appendingPathComponent("input")
         try data.write(to: file)
-        let (manifest, record, header, snapshot, zip, members) = try open(file)
+        let (manifest, record, header, decoded, zip, members) = try open(file)
         let blobs = try members.mapValues { member in
             try zip.read(member, limit: member.size)
         }
         for (hash, bytes) in blobs {
             guard SHA256.hex(bytes) == hash else { throw ArchiveError.alteredBlob }
         }
-        return try result(manifest: manifest, record: record, header: header, snapshot: snapshot, blobs: blobs)
+        return try result(manifest: manifest, record: record, header: header, decoded: decoded, blobs: blobs)
     }
 
     public static func read(from source: URL) throws -> ArchiveRead<URL> {
         guard source.isFileURL, try source.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
             throw ArchiveError.unexpectedEntry
         }
-        let (manifest, record, header, snapshot, zip, members) = try open(source)
+        let (manifest, record, header, decoded, zip, members) = try open(source)
         let workspace = try ArchiveWorkspace()
         try ArchiveWorkspace.requireSpace(for: header.blobs.values, at: workspace.url)
         var blobs: [String: URL] = [:]
@@ -117,22 +117,22 @@ public enum AsKeptArchive {
             try output.synchronize()
             blobs[hash] = file
         }
-        return try result(manifest: manifest, record: record, header: header, snapshot: snapshot, blobs: blobs, workspace: workspace)
+        return try result(manifest: manifest, record: record, header: header, decoded: decoded, blobs: blobs, workspace: workspace)
     }
 
     /// Revalidates retained documents and their original blobs before lift or re-export.
     public static func readRetained(manifest: Data, record: Data, blob: (String) throws -> URL) throws -> ArchiveRead<URL> {
-        let (header, snapshot) = try decode(manifest: manifest, record: record)
+        let (header, decoded) = try decode(manifest: manifest, record: record)
         var files: [String: URL] = [:]
         for (hash, size) in header.blobs {
             let file = try blob(hash)
             try verify(file, size: size, hash: hash)
             files[hash] = file
         }
-        return try result(manifest: manifest, record: record, header: header, snapshot: snapshot, blobs: files)
+        return try result(manifest: manifest, record: record, header: header, decoded: decoded, blobs: files)
     }
 
-    private static func open(_ source: URL) throws -> (Data, Data, Manifest, RecordSnapshot, StoredZip, [String: StoredZip.Member]) {
+    private static func open(_ source: URL) throws -> (Data, Data, Manifest, RecordJSON.Decoded, StoredZip, [String: StoredZip.Member]) {
         let zip = try StoredZip(at: source, reading: true)
         var entries: [String: StoredZip.Member] = [:]
         for member in try zip.members() {
@@ -150,7 +150,7 @@ public enum AsKeptArchive {
         let header = try Manifest(manifest)
         guard header.recordSize == recordMember.size else { throw ArchiveError.wrongRecordHash }
         let record = try zip.read(recordMember, limit: jsonLimit)
-        let snapshot = try decodeRecord(record, header: header)
+        let decoded = try decodeRecord(record, header: header)
 
         var members: [String: StoredZip.Member] = [:]
         for (name, member) in entries {
@@ -161,18 +161,19 @@ public enum AsKeptArchive {
             members[hash] = member
         }
         guard members.count == header.blobs.count else { throw ArchiveError.missingBlob }
-        return (manifest, record, header, snapshot, zip, members)
+        return (manifest, record, header, decoded, zip, members)
     }
 
-    private static func decode(manifest: Data, record: Data) throws -> (Manifest, RecordSnapshot) {
+    private static func decode(manifest: Data, record: Data) throws -> (Manifest, RecordJSON.Decoded) {
         guard manifest.count <= jsonLimit, record.count <= jsonLimit else { throw ArchiveError.archiveLimit }
         let header = try Manifest(manifest)
         return (header, try decodeRecord(record, header: header))
     }
 
-    private static func decodeRecord(_ record: Data, header: Manifest) throws -> RecordSnapshot {
+    private static func decodeRecord(_ record: Data, header: Manifest) throws -> RecordJSON.Decoded {
         guard record.count == header.recordSize, SHA256.hex(record) == header.recordHash else { throw ArchiveError.wrongRecordHash }
-        let snapshot = try RecordJSON.decode(record)
+        let decoded = try RecordJSON.decode(record)
+        let snapshot = decoded.snapshot
         guard snapshot.property.id == header.recordID else { throw ArchiveError.danglingReference(header.recordID.rawValue) }
         do {
             try snapshot.validate()
@@ -187,15 +188,15 @@ public enum AsKeptArchive {
         if !Set(referenced.keys).isSubset(of: Set(header.blobs.keys)) { throw ArchiveError.missingBlob }
         if Set(referenced.keys) != Set(header.blobs.keys) { throw ArchiveError.unreferencedBlob }
         guard referenced == header.blobs else { throw ArchiveError.alteredBlob }
-        return snapshot
+        return decoded
     }
 
     private static func result<Blob>(
-        manifest: Data, record: Data, header: Manifest, snapshot: RecordSnapshot, blobs: [String: Blob],
+        manifest: Data, record: Data, header: Manifest, decoded: RecordJSON.Decoded, blobs: [String: Blob],
         workspace: ArchiveWorkspace? = nil
     ) throws -> ArchiveRead<Blob> {
-        ArchiveRead(manifestJSON: manifest, recordJSON: record, snapshot: snapshot, blobs: blobs,
-                    fullyUnderstood: JSONText.equal(record, try RecordJSON.encode(snapshot)), formatVersion: header.version,
+        ArchiveRead(manifestJSON: manifest, recordJSON: record, snapshot: decoded.snapshot, blobs: blobs,
+                    fullyUnderstood: try decoded.isFullyUnderstood(record), formatVersion: header.version,
                     exportedAt: header.exportedAt, recordID: header.recordID, workspace: workspace)
     }
 

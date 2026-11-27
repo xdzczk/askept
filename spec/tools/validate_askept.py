@@ -74,6 +74,17 @@ def object_json(raw):
             result[name] = value
         return result
 
+    def require_unicode_scalars(value):
+        if isinstance(value, str):
+            require(re.search(r"[\ud800-\udfff]", value) is None, "unpaired Unicode surrogate")
+        elif isinstance(value, list):
+            for item in value:
+                require_unicode_scalars(item)
+        elif isinstance(value, dict):
+            for name, item in value.items():
+                require_unicode_scalars(name)
+                require_unicode_scalars(item)
+
     depth = units = 0
     quoted = escaped = False
     for byte in raw:
@@ -100,6 +111,9 @@ def object_json(raw):
         require(0 <= depth <= 64 and units <= 2_000_000, "JSON exceeds structural limits")
     value = json.loads(raw.decode("utf-8"), parse_constant=invalid_constant, object_pairs_hook=unique_members)
     require(isinstance(value, dict), "expected a JSON object")
+    # The decoder joins valid surrogate pairs and leaves unpaired escapes as surrogates.
+    if b"\\ud" in raw or b"\\uD" in raw:
+        require_unicode_scalars(value)
     return value
 
 
