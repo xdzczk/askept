@@ -6,11 +6,17 @@ import Synchronization
 
 public final class RecordLibrary: Sendable {
     public let root: URL
+    private let clock: any Clock
     private static let openRecords = Mutex<[String: WeakStore]>([:])
 
-    public init(root: URL) throws {
+    public convenience init(root: URL) throws {
+        try self.init(root: root, clock: StoreDeviceClock())
+    }
+
+    public init(root: URL, clock: any Clock) throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         self.root = root.resolvingSymlinksInPath().standardizedFileURL
+        self.clock = clock
     }
 
     public func records() throws -> [RecordSummary] {
@@ -133,6 +139,19 @@ public final class RecordLibrary: Sendable {
         checkpoint: WriteCheckpoint?,
         ingestBlobs: (URL) throws -> Void
     ) throws {
+        let id = snapshot.property.id
+        let preservedModification: Instant?
+        switch destination {
+        case .newRecord:
+            preservedModification = nil
+        case .replace(let expected):
+            guard expected.id == id else { throw StoreError.snapshotIdentityMismatch }
+            preservedModification = nil
+        case .liftHold(let expected):
+            guard expected.id == id else { throw StoreError.snapshotIdentityMismatch }
+            guard expected.mode == .held, held == nil else { throw StoreError.recordChanged }
+            preservedModification = expected.updatedAt
+        }
         let lock = try lockLibrary()
         defer { askept_unlock_library(lock) }
         let files = FileManager.default
@@ -143,9 +162,9 @@ public final class RecordLibrary: Sendable {
         for folder in ["blobs", "backups"] {
             try files.createDirectory(at: staging.appendingPathComponent(folder, isDirectory: true), withIntermediateDirectories: false)
         }
-        let stagedStore = try RecordStore(directory: staging)
+        let stagedStore = try RecordStore(directory: staging, clock: clock)
         try checkpoint?.checkpoint("database")
-        try stagedStore.importSnapshot(snapshot, fromArchive: true, checkpoint: checkpoint)
+        try stagedStore.initializeSnapshot(snapshot, preserving: preservedModification, checkpoint: checkpoint)
         try checkpoint?.checkpoint("snapshot")
         try ingestBlobs(staging)
         try checkpoint?.checkpoint("blobs")
@@ -162,7 +181,6 @@ public final class RecordLibrary: Sendable {
               try stagedStore.snapshot() == SnapshotReader.canonical(snapshot)
         else { throw StoreError.corruptRecord("The staged record did not verify.") }
 
-        let id = snapshot.property.id
         let target = directory(for: id)
         try stagedStore.retire {
             try Self.openRecords.withLock { cache in
@@ -170,8 +188,8 @@ public final class RecordLibrary: Sendable {
                 case .newRecord:
                     try checkpoint?.checkpoint("replace")
                     try exchange(staging, target, replacing: false)
-                case .replace(let expected):
-                    guard id == expected.id, expected.canOpen, expected.revision != nil else { throw StoreError.recordChanged }
+                case .replace(let expected), .liftHold(let expected):
+                    guard expected.canOpen, expected.revision != nil else { throw StoreError.recordChanged }
                     let current: RecordStore
                     do { current = try open(id, cache: &cache) }
                     catch { throw StoreError.recordChanged }
@@ -230,7 +248,7 @@ public final class RecordLibrary: Sendable {
             return store
         }
         try DatabaseOpener.inspect(path: database.path, id: id.rawValue)
-        let store = try RecordStore(directory: directory)
+        let store = try RecordStore(directory: directory, clock: clock)
         try store.checkIdentity(id)
         cache = cache.filter { $0.value.value != nil }
         cache[path] = WeakStore(store)
@@ -276,6 +294,16 @@ public final class RecordLibrary: Sendable {
         } catch {
             return RecordSummary(id: id, name: id.rawValue, updatedAt: fallback, mode: .newerDatabaseSchema, revision: nil)
         }
+    }
+}
+
+struct StoreDeviceClock: Clock {
+    func now() -> Instant {
+        let milliseconds = Int64((Date().timeIntervalSince1970 * 1000).rounded())
+        guard let instant = Instant(millisecondsSinceUnixEpoch: milliseconds) else {
+            preconditionFailure("The system clock is outside 0001-01-01...9999-12-31 UTC")
+        }
+        return instant
     }
 }
 

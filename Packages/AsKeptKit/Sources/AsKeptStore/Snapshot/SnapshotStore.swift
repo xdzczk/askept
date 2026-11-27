@@ -82,11 +82,31 @@ enum SnapshotReader {
 }
 
 enum SnapshotWriter {
-    static func replace(_ database: Database, with snapshot: RecordSnapshot, checkpoint: WriteCheckpoint?) throws {
+    static func initialize(
+        _ database: Database, with snapshot: RecordSnapshot, preserving modifiedAt: Instant?, checkpoint: WriteCheckpoint?
+    ) throws {
+        guard try String.fetchOne(database, sql: "SELECT id FROM property") == nil,
+              try String.fetchOne(database, sql: "SELECT logical_modified_at FROM record_revision WHERE singleton = 1") == nil
+        else { throw StoreError.recordExists }
+        try checkpoint?.checkpoint("cleared")
+        try insert(database, snapshot)
+        guard let stamp = try modifiedAt ?? Schema.lastKnownModification(database) else {
+            throw StoreError.corruptRecord("logical modification time")
+        }
+        try Schema.advanceRevision(database, modifiedAt: stamp)
+        try checkpoint?.checkpoint("inserted")
+    }
+
+    static func replace(
+        _ database: Database, with snapshot: RecordSnapshot, modifiedAt: Instant, checkpoint: WriteCheckpoint?
+    ) throws {
+        guard try String.fetchOne(database, sql: "SELECT id FROM property") == snapshot.property.id.rawValue else {
+            throw StoreError.snapshotIdentityMismatch
+        }
         try clear(database)
         try checkpoint?.checkpoint("cleared")
         try insert(database, snapshot)
-        try Schema.advanceRevision(database)
+        try Schema.advanceRevision(database, modifiedAt: modifiedAt)
         try checkpoint?.checkpoint("inserted")
     }
 

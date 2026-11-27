@@ -38,7 +38,7 @@ final class AppEnvironment {
     static func live() throws -> AppEnvironment {
         let clock = SystemClock()
         return AppEnvironment(
-            library: try RecordLibrary(root: libraryRoot()),
+            library: try RecordLibrary(root: libraryRoot(), clock: clock),
             clock: clock,
             identifiers: UUIDv7Generator(clock: clock, randomness: SystemRandomness()),
             allowsSampleInSettings: true

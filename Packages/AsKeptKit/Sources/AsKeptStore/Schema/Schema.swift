@@ -1,8 +1,10 @@
+import AsKeptCore
 import Foundation
 import GRDB
 
 enum Schema {
-    static let currentVersion = 4
+    static let currentVersion = 5
+    static let revisionVersion = 4
     /// "AsKp"
     static let applicationID = 0x41734B70
 
@@ -51,6 +53,14 @@ enum Schema {
                 PRAGMA user_version = 4;
                 """)
         }
+        migrator.registerMigration("v5") { database in
+            try database.execute(sql: "ALTER TABLE record_revision ADD COLUMN logical_modified_at TEXT")
+            try database.execute(
+                sql: "UPDATE record_revision SET logical_modified_at = ? WHERE singleton = 1",
+                arguments: [try lastKnownModification(database)?.isoText]
+            )
+            try database.execute(sql: "PRAGMA user_version = 5")
+        }
         if let failingMigration {
             migrator.registerMigration("failure-test") { database in
                 try database.execute(sql: failingMigration)
@@ -59,9 +69,44 @@ enum Schema {
         return migrator
     }
 
-    static func advanceRevision(_ database: Database) throws {
-        try database.execute(sql: "UPDATE record_revision SET token = lower(hex(randomblob(16))) WHERE singleton = 1")
+    static func advanceRevision(_ database: Database, modifiedAt: Instant) throws {
+        try database.execute(
+            sql: "UPDATE record_revision SET token = lower(hex(randomblob(16))), logical_modified_at = ? WHERE singleton = 1",
+            arguments: [modifiedAt.isoText]
+        )
         guard database.changesCount == 1 else { throw StoreError.corruptRecord("record revision") }
+    }
+
+    /// The latest known edit among surviving entities. Used for old databases and portable copies.
+    static func lastKnownModification(_ database: Database) throws -> Instant? {
+        let value = try String.fetchOne(database, sql: """
+            SELECT MAX(stamp) FROM (
+                SELECT MAX(updated_at) AS stamp FROM property
+                UNION ALL SELECT MAX(updated_at) FROM space
+                UNION ALL SELECT MAX(updated_at) FROM system
+                UNION ALL SELECT MAX(updated_at) FROM component
+                UNION ALL SELECT MAX(updated_at) FROM contact
+                UNION ALL SELECT MAX(updated_at) FROM maintenance_rule
+                UNION ALL SELECT MAX(updated_at) FROM event
+                UNION ALL SELECT MAX(updated_at) FROM warranty
+                UNION ALL SELECT MAX(updated_at) FROM attachment
+            )
+            """)
+        guard let value else { return nil }
+        guard let stamp = Instant(isoText: value) else { throw StoreError.corruptRecord("logical modification time") }
+        return stamp
+    }
+
+    static func logicalModification(_ database: Database) throws -> Instant {
+        let stamp: Instant?
+        if try DatabaseOpener.userVersion(database) >= 5 {
+            let value = try String.fetchOne(database, sql: "SELECT logical_modified_at FROM record_revision WHERE singleton = 1")
+            stamp = value.flatMap(Instant.init(isoText:))
+        } else {
+            stamp = try lastKnownModification(database)
+        }
+        guard let stamp else { throw StoreError.corruptRecord("logical modification time") }
+        return stamp
     }
 }
 
@@ -82,10 +127,11 @@ enum DatabaseOpener {
             let storedID = try String.fetchOne(database, sql: "SELECT id FROM property")
             guard let storedID else { throw StoreError.unavailable(.unreadable) }
             guard storedID == id else { throw StoreError.unavailable(.identityMismatch) }
-            if version == Schema.currentVersion {
+            if version >= Schema.revisionVersion {
                 guard let token = try String.fetchOne(database, sql: "SELECT token FROM record_revision WHERE singleton = 1"),
                       token.utf8.count == 32 else { throw StoreError.unavailable(.unreadable) }
             }
+            if version == Schema.currentVersion { _ = try Schema.logicalModification(database) }
             guard try String.fetchOne(database, sql: "PRAGMA quick_check(1)") == "ok",
                   try Row.fetchOne(database, sql: "PRAGMA foreign_key_check") == nil else {
                 throw StoreError.unavailable(.unreadable)

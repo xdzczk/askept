@@ -46,7 +46,7 @@ final class LibraryScreenModel {
                             return try AsKeptArchive.readRetained(manifest: documents.manifest, record: documents.record, blob: blob)
                         }
                         guard incoming.fullyUnderstood else { continue }
-                        try Self.install(incoming, in: library, destination: .replace(local), snapshot: incoming.snapshot, now: now)
+                        try Self.install(incoming, in: library, destination: .liftHold(local), snapshot: incoming.snapshot, now: now)
                     } catch {
                         failures += 1
                     }

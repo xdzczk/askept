@@ -55,6 +55,8 @@ enum Phrasing {
             return String(localized: "The local record changed. Open the copy again to review the current record before replacing it.")
         case .recordExists:
             return String(localized: "That record is already in the library.")
+        case .snapshotIdentityMismatch:
+            return String(localized: "The data belongs to a different property.")
         case .newerSchema:
             return String(localized: "This record needs a newer version of AsKept.")
         case .missingSchema:

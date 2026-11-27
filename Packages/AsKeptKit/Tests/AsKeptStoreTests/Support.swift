@@ -4,13 +4,13 @@ import AsKeptFixtures
 import Foundation
 
 enum TestLibrary {
-    static func make(_ name: String) throws -> RecordLibrary {
+    static func make(_ name: String, clock: any Clock = FixedClock(fixedNow())) throws -> RecordLibrary {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("askept-\(name)", isDirectory: true)
         if FileManager.default.fileExists(atPath: root.path) {
             try FileManager.default.removeItem(at: root)
         }
-        return try RecordLibrary(root: root)
+        return try RecordLibrary(root: root, clock: clock)
     }
 }
 

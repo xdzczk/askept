@@ -5,6 +5,7 @@ public enum StoreError: Error, Equatable, Sendable {
     case notFound
     case recordExists
     case recordChanged
+    case snapshotIdentityMismatch
     case newerSchema(found: Int, supported: Int)
     case missingSchema
     case corruptRecord(String)
@@ -74,6 +75,7 @@ public struct HeldDocuments: Hashable, Sendable {
 public enum RecordImportDestination: Sendable {
     case newRecord
     case replace(RecordSummary)
+    case liftHold(RecordSummary)
 }
 
 public struct MaintenanceDraft: Hashable, Sendable {

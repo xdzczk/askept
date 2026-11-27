@@ -252,15 +252,18 @@ private func temporaryRoot(_ name: String) throws -> URL {
     let originalSnapshot = try original.snapshot()
     var updated = DemoProperty.make()
     updated.property.name = "Name in copy"
-    let file = try demoCopy(updated, folder: root)
+    let exportTime = try #require(Instant(isoText: "2027-01-01T00:00:00.000Z"))
+    let file = try demoCopy(updated, folder: root, exportedAt: exportTime)
 
     await model.beginRestore(file)
     guard case .collision(let collision) = model.restoreStep else {
         Issue.record("Expected an explicit collision")
         return
     }
-    #expect(collision.isOlder)
-    #expect(collision.incoming.exportedAt == copyDate)
+    #expect(collision.local.updatedAt == (try environment.library.summary(baseline))?.updatedAt)
+    #expect(collision.incoming.exportedAt == exportTime)
+    #expect(collision.incoming.exportedAt > collision.local.updatedAt)
+    #expect(collision.incoming.snapshot.property.updatedAt == updated.property.updatedAt)
     #expect(collision.canReplace && collision.canKeepBoth)
     #expect(try original.snapshot() == originalSnapshot)
     await model.resolveRestore(.cancel)
@@ -464,16 +467,17 @@ private final class RecordingReminderCenter: ReminderCenter {
 
 @MainActor
 private func restoreEnvironment(root: URL, center: RecordingReminderCenter) throws -> AppEnvironment {
-    AppEnvironment(library: try RecordLibrary(root: root), clock: FixedClock(Instant(isoText: "2026-11-01T10:00:00.000Z")!),
+    let clock = FixedClock(Instant(isoText: "2026-11-01T10:00:00.000Z")!)
+    return AppEnvironment(library: try RecordLibrary(root: root, clock: clock), clock: clock,
                    identifiers: SequentialIDGenerator(start: 1_000_000), allowsSampleInSettings: true,
                    reminders: ReminderScheduler(center: center))
 }
 
 private let copyDate = Instant(isoText: "2026-01-01T00:00:00.000Z")!
 
-private func demoCopy(_ snapshot: RecordSnapshot, folder: URL) throws -> URL {
+private func demoCopy(_ snapshot: RecordSnapshot, folder: URL, exportedAt: Instant = copyDate) throws -> URL {
     let file = folder.appendingPathComponent("copy.askept")
-    try AsKeptArchive.export(snapshot: snapshot, blobs: DemoProperty.blobs, exportedAt: copyDate).write(to: file)
+    try AsKeptArchive.export(snapshot: snapshot, blobs: DemoProperty.blobs, exportedAt: exportedAt).write(to: file)
     return file
 }
 

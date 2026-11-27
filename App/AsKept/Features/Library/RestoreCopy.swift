@@ -24,7 +24,6 @@ struct RestoreCollision {
     let incoming: ArchiveRead<URL>
     let local: RecordSummary
 
-    var isOlder: Bool { incoming.exportedAt < local.updatedAt }
     var canKeepBoth: Bool { incoming.fullyUnderstood }
     var canReplace: Bool { local.canOpen }
 }
@@ -61,14 +60,11 @@ struct RestoreCopySheet: View {
                         Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
                     }
                     Text("This library already contains \(collision.local.name).")
-                    if collision.local.issue == nil {
-                        LabeledContent("Local record last changed", value: copyDate(collision.local.updatedAt))
+                    if collision.local.canOpen {
+                        LabeledContent("Last known local edit", value: copyDate(collision.local.updatedAt))
                     }
                     LabeledContent("Incoming copy exported", value: copyDate(collision.incoming.exportedAt))
-                    if collision.isOlder {
-                        Text("The incoming copy is older than the local record.")
-                            .fontWeight(.semibold)
-                    }
+                    Text("The export date tells you when the copy was made. It may contain earlier information.")
                     Text("Replace updates the whole local record after the incoming copy has been verified. Keep Both creates a separate property record.")
                     if !collision.canKeepBoth {
                         Text("Update AsKept to keep both. This version can only import the incoming copy as a read-only record.")
