@@ -6,6 +6,7 @@ public enum ArchiveError: Error, Equatable {
     case invalidManifest
     case invalidRecord
     case archiveLimit
+    case insufficientStorage
     case wrongRecordHash
     case missingBlob
     case alteredBlob
@@ -51,6 +52,7 @@ public enum AsKeptArchive {
         }
         let record = RecordJSON.encode(snapshot)
         let manifest = Manifest.encode(snapshot: snapshot, record: record, blobs: sizes, exportedAt: exportedAt)
+        try validateOutputMetadata(manifest, record, blobCount: sizes.count)
         return try reexport(manifest: manifest, record: record, blobs: blobs)
     }
 
@@ -98,6 +100,7 @@ public enum AsKeptArchive {
         }
         let (manifest, record, header, snapshot, zip, members) = try open(source)
         let workspace = try ArchiveWorkspace()
+        try ArchiveWorkspace.requireSpace(for: header.blobs.values, at: workspace.url)
         var blobs: [String: URL] = [:]
         for hash in members.keys.sorted() {
             guard let member = members[hash] else { throw ArchiveError.missingBlob }
@@ -211,12 +214,13 @@ public enum AsKeptArchive {
     private static func write(
         manifest: Data, record: Data, sizes: [String: UInt64], to destination: URL, blob: (String) throws -> URL
     ) throws {
-        guard manifest.count <= jsonLimit, record.count <= jsonLimit else { throw ArchiveError.archiveLimit }
+        try validateOutputMetadata(manifest, record, blobCount: sizes.count)
         // Do not expose an incomplete output even if the disk fills.
         let workspace = try ArchiveWorkspace(near: destination, prefix: ".askept-export-")
         let partial = workspace.url.appendingPathComponent("output")
         let reserve = UInt64(manifest.count + record.count + 1024) + UInt64(sizes.count) * 512
         let forceZIP64 = try needsZIP64(sizes: sizes.values, overhead: reserve, entries: sizes.count + 4)
+        try ArchiveWorkspace.requireSpace(for: [reserve] + sizes.values, at: workspace.url)
         let zip = try StoredZip(at: partial, reading: false, forceZIP64: forceZIP64)
         for entry in metadataEntries(manifest: manifest, record: record) { try zip.add(entry) }
         for (hash, size) in sizes.sorted(by: { $0.key < $1.key }) {
@@ -234,6 +238,14 @@ public enum AsKeptArchive {
             throw error
         }
         try workspace.publishOutput(to: destination)
+    }
+
+    private static func validateOutputMetadata(_ manifest: Data, _ record: Data, blobCount: Int) throws {
+        guard manifest.count <= jsonLimit, record.count <= jsonLimit, blobCount <= ZipDirectory.maxEntries - 4 else {
+            throw ArchiveError.archiveLimit
+        }
+        try JSONText.checkComplexity(manifest)
+        try JSONText.checkComplexity(record)
     }
 
     static func needsZIP64(sizes: some Sequence<UInt64>, overhead: UInt64, entries: Int) throws -> Bool {

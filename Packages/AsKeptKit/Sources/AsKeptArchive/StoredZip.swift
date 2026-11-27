@@ -190,6 +190,7 @@ struct ZipDirectory {
     let entries: UInt64
     let offset: UInt64
     private static let maxDirectory: UInt64 = 64 * 1024 * 1024
+    static let maxEntries = 100_000
 
     static func read(_ file: FileHandle) throws -> ZipDirectory {
         let end = try file.seekToEnd()
@@ -236,7 +237,7 @@ struct ZipDirectory {
     }
 
     private static func checked(entries: UInt64, offset: UInt64, size: UInt64, end: UInt64) throws -> ZipDirectory {
-        guard size <= maxDirectory else { throw ArchiveError.archiveLimit }
+        guard size <= maxDirectory, entries <= UInt64(maxEntries) else { throw ArchiveError.archiveLimit }
         guard offset <= end, end - offset == size, entries <= size / 46 else { throw ArchiveError.truncated }
         return ZipDirectory(entries: entries, offset: offset)
     }

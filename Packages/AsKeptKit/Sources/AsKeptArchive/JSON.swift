@@ -13,7 +13,35 @@ enum JSONText {
     static func parseUTF8(_ data: Data) throws -> Any {
         guard !data.starts(with: [0xEF, 0xBB, 0xBF]), !data.contains(0),
               String(data: data, encoding: .utf8) != nil else { throw ArchiveError.invalidRecord }
+        try checkComplexity(data)
         return try JSONSerialization.jsonObject(with: data)
+    }
+
+    // Limit structural work and object allocations before asking Foundation to parse.
+    static func checkComplexity(_ data: Data) throws {
+        try data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+            var depth = 0
+            var units = 0
+            var quoted = false
+            var escaped = false
+            for byte in bytes {
+                if quoted {
+                    if escaped { escaped = false }
+                    else if byte == 92 { escaped = true }
+                    else if byte == 34 { quoted = false }
+                } else {
+                    switch byte {
+                    case 34: quoted = true; units += 1
+                    case 91, 123: depth += 1; units += 1
+                    case 93, 125: depth -= 1
+                    case 44, 58: units += 1
+                    default: continue
+                    }
+                    guard depth >= 0 else { throw ArchiveError.invalidRecord }
+                    guard depth <= 64, units <= 2_000_000 else { throw ArchiveError.archiveLimit }
+                }
+            }
+        }
     }
 
     static func equal(_ lhs: Data, _ rhs: Data) -> Bool {
@@ -21,7 +49,23 @@ enum JSONText {
               let right = try? JSONSerialization.jsonObject(with: rhs) else {
             return false
         }
-        return canonical(left) == canonical(right)
+        return equalValues(left, right)
+    }
+
+    private static func equalValues(_ left: Any, _ right: Any) -> Bool {
+        if let lhs = left as? [String: Any], let rhs = right as? [String: Any] {
+            return lhs.count == rhs.count && lhs.allSatisfy { key, value in
+                rhs[key].map { equalValues(value, $0) } ?? false
+            }
+        }
+        if let lhs = left as? [Any], let rhs = right as? [Any] {
+            return lhs.count == rhs.count && zip(lhs, rhs).allSatisfy { equalValues($0.0, $0.1) }
+        }
+        if let lhs = left as? String, let rhs = right as? String { return lhs == rhs }
+        if let lhs = left as? NSNumber, let rhs = right as? NSNumber {
+            return isJSONBoolean(lhs) == isJSONBoolean(rhs) && lhs.stringValue == rhs.stringValue
+        }
+        return left is NSNull && right is NSNull
     }
 
     private enum Node {

@@ -188,7 +188,7 @@ enum StoredZipProbe {
     "missing-blob", "altered-blob", "undeclared-blob", "declared-size", "manifest-format", "record-path",
     "path-traversal", "duplicate-entry", "duplicate-entity", "dangling-reference", "malformed-version",
     "newer-major", "invalid-export-date", "bad-mimetype-order", "missing-readme", "boolean-byte-count",
-    "missing-local-zip64-sizes",
+    "missing-local-zip64-sizes", "cyclic-hierarchy",
 ])
 func malformedArchiveIsRefused(_ fault: String) throws {
     let snapshot = DemoProperty.make()
@@ -245,6 +245,11 @@ func malformedArchiveIsRefused(_ fault: String) throws {
         spaces[0]["parent_id"] = missing
         record["spaces"] = spaces
         expected = .danglingReference(missing)
+    case "cyclic-hierarchy":
+        var spaces = try #require(record["spaces"] as? [[String: Any]])
+        spaces[0]["parent_id"] = spaces[0]["id"]
+        record["spaces"] = spaces
+        expected = .danglingReference(snapshot.property.id.rawValue)
     case "malformed-version":
         manifest["format_version"] = "1..0"
         expected = .invalidManifest
@@ -378,6 +383,22 @@ func malformedArchiveIsRefused(_ fault: String) throws {
     let input = try FileHandle(forReadingFrom: file)
     defer { input.closeFile() }
     #expect(throws: ArchiveError.truncated) { try ZipDirectory.read(input) }
+}
+
+@Test func untrustedCopyMetadataHasStructuralAndStorageLimits() throws {
+    let deep = Data((String(repeating: "[", count: 65) + "0" + String(repeating: "]", count: 65)).utf8)
+    #expect(throws: ArchiveError.archiveLimit) { try JSONText.parseUTF8(deep) }
+    let wide = Data(("[" + String(repeating: "0,", count: 2_000_000) + "0]").utf8)
+    #expect(throws: ArchiveError.archiveLimit) { try JSONText.parseUTF8(wide) }
+    let escaped = Data(#"{"x":"[[[{}\\\"]]]]"}"#.utf8)
+    #expect(throws: Never.self) { _ = try JSONText.parseUTF8(escaped) }
+    let workspace = try ArchiveWorkspace()
+    #expect(throws: ArchiveError.archiveLimit) {
+        try ArchiveWorkspace.requireSpace(for: [UInt64.max, 1], at: workspace.url)
+    }
+    #expect(throws: ArchiveError.insufficientStorage) {
+        try ArchiveWorkspace.requireSpace(for: [UInt64(Int64.max)], at: workspace.url)
+    }
 }
 
 @Test func aZip64LocatorCannotPointPastTheEndRecordMinizWouldUse() throws {
