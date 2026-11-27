@@ -1,4 +1,9 @@
-# AsKept
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="Branding/logo/askept-lockup-dark.svg">
+    <img alt="AsKept" width="244" src="Branding/logo/askept-lockup-light.svg">
+  </picture>
+</h1>
 
 [![CI](https://github.com/xdzczk/askept/actions/workflows/ci.yml/badge.svg)](https://github.com/xdzczk/askept/actions/workflows/ci.yml)
 [![Swift 6.2](https://img.shields.io/badge/swift-6.2-F05138?logo=swift&logoColor=white)](https://swift.org)
