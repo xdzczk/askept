@@ -10,12 +10,14 @@ public final class RecordStore: Sendable {
     }
 
     private let connection: Mutex<Connection>
+    private let clock: any Clock
     public let directory: URL
     public let mode: RecordMode
     private var database: URL { directory.appendingPathComponent("record.sqlite") }
 
-    init(directory: URL) throws {
+    init(directory: URL, clock: any Clock = StoreDeviceClock()) throws {
         self.directory = directory
+        self.clock = clock
         mode = FileManager.default.fileExists(atPath: directory.appendingPathComponent("held").path) ? .held : .editable
         connection = Mutex(Connection(queue: try DatabaseOpener.open(
             path: directory.appendingPathComponent("record.sqlite").path, readOnly: mode == .held
@@ -39,7 +41,12 @@ public final class RecordStore: Sendable {
         defer { for observer in observers { observer.finish() } }
         try connection.withLock { state in
             guard let queue = state.queue else { throw StoreError.recordChanged }
-            if let expected, try summary(queue: queue) != expected { throw StoreError.recordChanged }
+            if let expected {
+                guard expected.mode == mode, let revision = expected.revision,
+                      try queue.read({ try self.revision($0) }) == revision else {
+                    throw StoreError.recordChanged
+                }
+            }
             for (cancellable, observer) in state.observers.values {
                 cancellable.cancel()
                 observers.append(observer)
@@ -74,7 +81,7 @@ public final class RecordStore: Sendable {
             try queue.read { try String.fetchOne($0, sql: "SELECT id FROM property") }
         }
         guard storedID == id.rawValue else {
-            throw StoreError.corruptRecord("The database belongs to a different property directory.")
+            throw StoreError.unavailable(.identityMismatch)
         }
     }
 
@@ -83,37 +90,73 @@ public final class RecordStore: Sendable {
     }
 
     private func summary(queue: DatabaseQueue) throws -> RecordSummary {
-        let property = try queue.read(SnapshotReader.readProperty)
-        let modified = [database.path, database.path + "-wal"].compactMap { path -> Instant? in
-            guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
-                  let date = attributes[.modificationDate] as? Date else { return nil }
-            return Instant(millisecondsSinceUnixEpoch: Int64(date.timeIntervalSince1970 * 1000))
-        }.max() ?? property.updatedAt
-        return RecordSummary(id: property.id, name: property.name, updatedAt: modified, mode: mode)
+        try queue.read { database in
+            let property = try SnapshotReader.readProperty(database)
+            return RecordSummary(
+                id: property.id, name: property.name, updatedAt: try Schema.logicalModification(database),
+                mode: mode, revision: try self.revision(database)
+            )
+        }
+    }
+
+    private func revision(_ connection: Database) throws -> RecordRevision {
+        if try Schema.revisionVersion <= DatabaseOpener.userVersion(connection) {
+            guard let token = try String.fetchOne(connection, sql: "SELECT token FROM record_revision WHERE singleton = 1"),
+                  token.utf8.count == 32 else { throw StoreError.corruptRecord("record revision") }
+            return .database(token)
+        }
+        // A legacy held database is immutable and must not be migrated in place.
+        guard isHeld else { throw StoreError.corruptRecord("record revision") }
+        let attributes = try FileManager.default.attributesOfItem(atPath: database.path)
+        guard let device = attributes[.systemNumber] as? NSNumber,
+              let inode = attributes[.systemFileNumber] as? NSNumber else {
+            throw StoreError.corruptRecord("record file identity")
+        }
+        let input = try FileHandle(forReadingFrom: database)
+        defer { input.closeFile() }
+        var hash = SHA256()
+        while let chunk = try input.read(upToCount: 64 * 1024), !chunk.isEmpty { hash.update(chunk) }
+        return .legacyHeld(device: device.uint64Value, inode: inode.uint64Value, digest: hash.hexDigest())
     }
 
     public func importSnapshot(_ snapshot: RecordSnapshot) throws {
-        try importSnapshot(snapshot, checkpoint: nil)
+        try requireEditable()
+        try validateSnapshot(snapshot, fromArchive: false)
+        try withConnection { queue in
+            try queue.write { database in
+                guard try String.fetchOne(database, sql: "SELECT id FROM property") == snapshot.property.id.rawValue else {
+                    throw StoreError.snapshotIdentityMismatch
+                }
+                guard try SnapshotReader.read(database) != SnapshotReader.canonical(snapshot) else { return }
+                try SnapshotWriter.replace(database, with: snapshot, modifiedAt: clock.now(), checkpoint: nil)
+            }
+        }
     }
 
-    func importSnapshot(_ snapshot: RecordSnapshot, fromArchive: Bool = false, checkpoint: WriteCheckpoint? = nil) throws {
+    func initializeSnapshot(
+        _ snapshot: RecordSnapshot, preserving modifiedAt: Instant?, checkpoint: WriteCheckpoint?
+    ) throws {
         try requireEditable()
+        try validateSnapshot(snapshot, fromArchive: true)
+        try withConnection { queue in
+            try queue.write { database in
+                try SnapshotWriter.initialize(database, with: snapshot, preserving: modifiedAt, checkpoint: checkpoint)
+            }
+        }
+    }
+
+    private func validateSnapshot(_ snapshot: RecordSnapshot, fromArchive: Bool) throws {
         do {
             try snapshot.validate()
         } catch let error as RecordValidationError {
             throw StoreError.validation(error)
         }
         try RuleLinking.check(snapshot, previous: fromArchive ? snapshot : nil)
-        try withConnection { queue in
-            try queue.write { database in
-                try SnapshotWriter.replace(database, with: snapshot, checkpoint: checkpoint)
-            }
-        }
     }
 
     public func updateProperty(_ property: Property) throws {
         try mutate { snapshot in
-            guard snapshot.property.id == property.id else { throw StoreError.notFound }
+            guard snapshot.property.id == property.id else { throw StoreError.snapshotIdentityMismatch }
             snapshot.property = property
         }
     }
@@ -142,7 +185,12 @@ public final class RecordStore: Sendable {
         try deleteContainer(id, kind: .system, includingHistory: includingHistory)
     }
 
-    public func addComponent(_ component: Component) throws { try mutate { $0.components.append(component) } }
+    public func addComponent(_ component: Component, installation: Event? = nil) throws {
+        try mutate { snapshot in
+            snapshot.components.append(component)
+            try addInstallation(installation, for: component.id, to: &snapshot)
+        }
+    }
     public func updateComponent(_ component: Component) throws {
         try mutate { snapshot in
             guard let index = snapshot.components.firstIndex(where: { $0.id == component.id }) else {
@@ -155,9 +203,16 @@ public final class RecordStore: Sendable {
     public func retireComponent(_ id: EntityID, on date: PartialDate, eventID: EntityID, now: Instant) throws {
         try mutate { snapshot in
             guard let index = snapshot.components.firstIndex(where: { $0.id == id }) else { throw StoreError.notFound }
+            guard snapshot.components[index].status != .ComponentStatus.retired,
+                  snapshot.components[index].replacedByID == nil else { throw StoreError.componentAlreadyRetired }
             let name = snapshot.components[index].name
             snapshot.components[index].status = .ComponentStatus.retired
             snapshot.components[index].updatedAt = now
+            for rule in snapshot.maintenanceRules.indices
+            where snapshot.maintenanceRules[rule].subject == .component(id) && snapshot.maintenanceRules[rule].isActive {
+                snapshot.maintenanceRules[rule].isActive = false
+                snapshot.maintenanceRules[rule].updatedAt = now
+            }
             snapshot.events.append(
                 Event(
                     id: eventID,
@@ -172,13 +227,34 @@ public final class RecordStore: Sendable {
         }
     }
 
-    public func replaceComponent(_ id: EntityID, with replacement: Component, now: Instant) throws {
+    public func replaceComponent(
+        _ id: EntityID, with replacement: Component, now: Instant, installation: Event? = nil,
+        carriedRuleIDs: [EntityID: EntityID] = [:]
+    ) throws {
         try mutate { snapshot in
             guard let index = snapshot.components.firstIndex(where: { $0.id == id }) else { throw StoreError.notFound }
+            guard snapshot.components[index].status != .ComponentStatus.retired,
+                  snapshot.components[index].replacedByID == nil else { throw StoreError.componentAlreadyRetired }
             snapshot.components[index].status = .ComponentStatus.retired
             snapshot.components[index].replacedByID = replacement.id
             snapshot.components[index].updatedAt = now
             snapshot.components.append(replacement)
+            try addInstallation(installation, for: replacement.id, to: &snapshot)
+            var copies: [MaintenanceRule] = []
+            for index in snapshot.maintenanceRules.indices {
+                var rule = snapshot.maintenanceRules[index]
+                guard rule.subject == .component(id), rule.isActive else { continue }
+                snapshot.maintenanceRules[index].isActive = false
+                snapshot.maintenanceRules[index].updatedAt = now
+                guard let newID = carriedRuleIDs[rule.id] else { continue }
+                rule.id = newID
+                rule.subject = .component(replacement.id)
+                rule.createdAt = now
+                rule.updatedAt = now
+                copies.append(rule)
+            }
+            guard copies.count == carriedRuleIDs.count else { throw StoreError.notFound }
+            snapshot.maintenanceRules.append(contentsOf: copies)
         }
     }
 
@@ -235,7 +311,17 @@ public final class RecordStore: Sendable {
         }
     }
 
-    public func addRule(_ rule: MaintenanceRule) throws { try mutate { $0.maintenanceRules.append(rule) } }
+    public func addRule(_ rule: MaintenanceRule, initialEvent: Event? = nil) throws {
+        try mutate { snapshot in
+            snapshot.maintenanceRules.append(rule)
+            if let initialEvent {
+                guard initialEvent.ruleID == rule.id, initialEvent.subject == rule.subject else {
+                    throw StoreError.eventKindCannotResolve
+                }
+                snapshot.events.append(initialEvent)
+            }
+        }
+    }
     public func updateRule(_ rule: MaintenanceRule) throws {
         try mutate { snapshot in
             guard let index = snapshot.maintenanceRules.firstIndex(where: { $0.id == rule.id }) else {
@@ -255,10 +341,10 @@ public final class RecordStore: Sendable {
         }
     }
 
-    public func logEvent(_ event: Event) throws { try mutate { $0.events.append(event) } }
+    public func logEvent(_ event: Event) throws { try mutate(target: .event(event.id)) { $0.events.append(event) } }
 
     public func updateEvent(_ event: Event) throws {
-        try mutate { snapshot in
+        try mutate(target: .event(event.id)) { snapshot in
             guard let index = snapshot.events.firstIndex(where: { $0.id == event.id }) else { throw StoreError.notFound }
             snapshot.events[index] = event
         }
@@ -272,7 +358,7 @@ public final class RecordStore: Sendable {
     }
 
     public func logMaintenance(ruleID: EntityID, draft: MaintenanceDraft, id: EntityID, now: Instant) throws {
-        try mutate { snapshot in
+        try mutate(target: .event(id)) { snapshot in
             guard let rule = snapshot.maintenanceRules.first(where: { $0.id == ruleID }) else {
                 throw StoreError.notFound
             }
@@ -298,7 +384,7 @@ public final class RecordStore: Sendable {
         ruleID: EntityID, on date: CivilDate, note: String?, id: EntityID, now: Instant,
         expected: SkipPreview? = nil
     ) throws {
-        try mutate { snapshot in
+        try mutate(target: .event(id)) { snapshot in
             let preview = try RecordMaintenance(snapshot: snapshot).previewSkipping(ruleID, on: date)
             if let expected, expected != preview { throw StoreError.skipChanged }
             guard let rule = snapshot.maintenanceRules.first(where: { $0.id == ruleID }) else {
@@ -347,6 +433,46 @@ public final class RecordStore: Sendable {
         }
     }
 
+    /// Changes descriptive fields without replacing bytes or relationships.
+    public func updateAttachmentDetails(
+        _ id: EntityID, title: String?, kind: Vocabulary, date: PartialDate?, notes: String?, now: Instant
+    ) throws {
+        try mutate { snapshot in
+            guard let index = snapshot.attachments.firstIndex(where: { $0.id == id }) else {
+                throw StoreError.notFound
+            }
+            snapshot.attachments[index].title = title
+            snapshot.attachments[index].kind = kind
+            snapshot.attachments[index].documentDate = date
+            snapshot.attachments[index].notes = notes
+            snapshot.attachments[index].updatedAt = now
+        }
+    }
+
+    /// Copies a current attachment to an app-owned preview file while the record is open.
+    public func copyAttachment(_ attachment: Attachment, to destination: URL, verifying: Bool = true) throws {
+        try withConnection { queue in
+            let exists = try queue.read {
+                try Bool.fetchOne(
+                    $0, sql: "SELECT EXISTS (SELECT 1 FROM attachment WHERE id = ? AND sha256 = ? AND byte_size = ?)",
+                    arguments: [attachment.id.rawValue, attachment.sha256, attachment.byteSize]
+                ) ?? false
+            }
+            guard exists else { throw StoreError.notFound }
+            let source = BlobStore.location(recordDirectory: directory, sha256: attachment.sha256)
+            guard try source.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                throw StoreError.notFound
+            }
+            try FileManager.default.copyItem(at: source, to: destination)
+            if verifying {
+                let blob = try BlobStore.digest(destination)
+                guard blob.sha256 == attachment.sha256, blob.byteSize == attachment.byteSize else {
+                    throw StoreError.corruptRecord("The attachment did not verify.")
+                }
+            }
+        }
+    }
+
     public func deleteAttachment(_ id: EntityID) throws {
         try mutate { snapshot in
             guard snapshot.attachments.contains(where: { $0.id == id }) else { throw StoreError.notFound }
@@ -387,13 +513,13 @@ public final class RecordStore: Sendable {
             row.sha256 = stored.sha256
             row.byteSize = stored.byteSize
             let saved = row
-            try mutate(queue: queue) { $0.attachments.append(saved) }
+            try mutate(queue: queue, target: .attachment(saved.id)) { $0.attachments.append(saved) }
             return row
         }
     }
 
     public func linkAttachment(_ attachmentID: EntityID, link: AttachmentLink, now: Instant) throws {
-        try mutate { snapshot in
+        try mutate(target: .link(attachmentID, link)) { snapshot in
             guard let index = snapshot.attachments.firstIndex(where: { $0.id == attachmentID }) else {
                 throw StoreError.notFound
             }
@@ -428,8 +554,20 @@ public final class RecordStore: Sendable {
     private func readHeldDocuments() throws -> HeldDocuments? {
         guard isHeld else { return nil }
         let held = directory.appendingPathComponent("held", isDirectory: true)
-        return HeldDocuments(record: try Data(contentsOf: held.appendingPathComponent("record.json")),
-                             manifest: try Data(contentsOf: held.appendingPathComponent("manifest.json")))
+        func read(_ name: String) throws -> Data {
+            let file = held.appendingPathComponent(name)
+            let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+            guard values.isRegularFile == true, values.isSymbolicLink == false,
+                  let size = values.fileSize, (0...64 * 1024 * 1024).contains(size) else {
+                throw StoreError.corruptRecord("Held copy metadata could not be safely read.")
+            }
+            let input = try FileHandle(forReadingFrom: file)
+            defer { input.closeFile() }
+            let bytes = try input.read(upToCount: size + 1) ?? Data()
+            guard bytes.count == size else { throw StoreError.corruptRecord("Held copy metadata changed.") }
+            return bytes
+        }
+        return HeldDocuments(record: try read("record.json"), manifest: try read("manifest.json"))
     }
 
     func finalizeHeldDatabase() throws {
@@ -568,15 +706,17 @@ public final class RecordStore: Sendable {
 
     private func mutate(
         checkpoint: WriteCheckpoint? = nil,
+        target: WriteTarget? = nil,
         _ body: (inout RecordSnapshot) throws -> Void
     ) throws {
         try requireEditable()
-        try withConnection { try mutate(queue: $0, checkpoint: checkpoint, body) }
+        try withConnection { try mutate(queue: $0, checkpoint: checkpoint, target: target, body) }
     }
 
     private func mutate(
         queue: DatabaseQueue,
         checkpoint: WriteCheckpoint? = nil,
+        target: WriteTarget? = nil,
         _ body: (inout RecordSnapshot) throws -> Void
     ) throws {
         try queue.write { database in
@@ -589,9 +729,36 @@ public final class RecordStore: Sendable {
                 throw StoreError.validation(error)
             }
             try RuleLinking.check(snapshot, previous: previous)
-            try SnapshotWriter.replace(database, with: snapshot, checkpoint: checkpoint)
+            guard snapshot != previous else { return }
+            let modifiedAt = clock.now()
+            switch target {
+            case .event(let id):
+                guard let event = snapshot.events.first(where: { $0.id == id }) else { throw StoreError.notFound }
+                try SnapshotWriter.saveEvent(database, event)
+                try SearchIndex.addEvent(database, event, replacing: previous.events.contains { $0.id == id })
+                try Schema.advanceRevision(database, modifiedAt: modifiedAt)
+            case .attachment(let id):
+                guard let attachment = snapshot.attachments.first(where: { $0.id == id }) else { throw StoreError.notFound }
+                try SnapshotWriter.insertAttachment(database, attachment)
+                try SearchIndex.addAttachment(database, attachment)
+                try Schema.advanceRevision(database, modifiedAt: modifiedAt)
+            case .link(let id, let link):
+                guard let attachment = snapshot.attachments.first(where: { $0.id == id }) else { throw StoreError.notFound }
+                try SnapshotWriter.insertAttachmentLink(database, link, attachmentID: id)
+                try database.execute(sql: "UPDATE attachment SET updated_at = ? WHERE id = ?",
+                                     arguments: [attachment.updatedAt.isoText, id.rawValue])
+                try Schema.advanceRevision(database, modifiedAt: modifiedAt)
+            case nil:
+                try SnapshotWriter.replace(database, with: snapshot, modifiedAt: modifiedAt, checkpoint: checkpoint)
+            }
         }
     }
+}
+
+private enum WriteTarget {
+    case event(EntityID)
+    case attachment(EntityID)
+    case link(EntityID, AttachmentLink)
 }
 
 private enum ContainerKind {
@@ -624,6 +791,14 @@ private enum RuleLinking {
             if installs[component, default: 0] > 1 { throw StoreError.duplicateInstall }
         }
     }
+}
+
+private func addInstallation(_ event: Event?, for component: EntityID, to snapshot: inout RecordSnapshot) throws {
+    guard let event else { return }
+    guard event.kind == .EventKind.installed, event.subject == .component(component), event.ruleID == nil else {
+        throw StoreError.notFound
+    }
+    snapshot.events.append(event)
 }
 
 private func removeEvents(_ ids: [EntityID], from snapshot: inout RecordSnapshot) {

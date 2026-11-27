@@ -24,15 +24,24 @@ struct RestoreCollision {
     let incoming: ArchiveRead<URL>
     let local: RecordSummary
 
-    var isOlder: Bool { incoming.exportedAt < local.updatedAt }
     var canKeepBoth: Bool { incoming.fullyUnderstood }
-    var canReplace: Bool { local.mode != .newerDatabaseSchema }
+    var canReplace: Bool { local.canOpen }
 }
 
 struct RestoreCopySheet: View {
     let library: LibraryScreenModel
 
     var body: some View {
+        restoreForm
+            .safeAreaInset(edge: .bottom) {
+                if library.restoring {
+                    ProgressView("Opening the copy").padding(8)
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var restoreForm: some View {
         switch library.restoreStep {
         case .passphrase:
             PassphraseEntry(
@@ -47,18 +56,25 @@ struct RestoreCopySheet: View {
         case .collision(let collision):
             NavigationStack {
                 Form {
-                    Text("This library already contains \(collision.local.name).")
-                    LabeledContent("Local record last changed", value: collision.local.updatedAt.isoText)
-                    LabeledContent("Incoming copy exported", value: collision.incoming.exportedAt.isoText)
-                    if collision.isOlder {
-                        Text("The incoming copy is older than the local record.")
-                            .fontWeight(.semibold)
+                    if let message = library.restoreError {
+                        Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
                     }
-                    Text("Import does not merge records. Replacing discards the current local copy after the replacement has been successfully imported.")
+                    Text("This library already contains \(collision.local.name).")
+                    if collision.local.canOpen {
+                        LabeledContent("Last known local edit", value: copyDate(collision.local.updatedAt))
+                    }
+                    LabeledContent("Incoming copy exported", value: copyDate(collision.incoming.exportedAt))
+                    Text("The export date tells you when the copy was made. It may contain earlier information.")
+                    Text("Replace updates the whole local record after the incoming copy has been verified. Keep Both creates a separate property record.")
                     if !collision.canKeepBoth {
                         Text("Update AsKept to keep both. This version can only import the incoming copy as a read-only record.")
                     }
-                    if !collision.canReplace {
+                    if let issue = collision.local.issue {
+                        Text(Phrasing.message(for: StoreError.unavailable(issue)))
+                        if collision.canKeepBoth {
+                            Text("Keep Both restores a separate property and preserves the unavailable local record.")
+                        }
+                    } else if !collision.canReplace {
                         Text("The local record requires a newer version of AsKept. Update the app to replace it.")
                     }
                     if collision.canReplace {
@@ -72,7 +88,7 @@ struct RestoreCopySheet: View {
                 .navigationTitle("Restore a copy")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { choose(.cancel) }
+                        Button("Cancel") { choose(.cancel) }.keyboardShortcut(.cancelAction)
                     }
                 }
             }
@@ -80,6 +96,11 @@ struct RestoreCopySheet: View {
         case nil:
             ProgressView()
         }
+    }
+
+    private func copyDate(_ instant: Instant) -> String {
+        let date = Date(timeIntervalSince1970: Double(instant.millisecondsSinceUnixEpoch) / 1_000)
+        return date.formatted(date: .abbreviated, time: .shortened)
     }
 
     private func choose(_ choice: RestoreChoice) {

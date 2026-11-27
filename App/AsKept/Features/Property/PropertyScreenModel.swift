@@ -12,8 +12,10 @@ final class PropertyScreenModel {
     private let didWrite: @MainActor () async -> Void
     var canEdit: Bool { store.mode == .editable }
     var isHeld: Bool { store.mode == .held }
-    private var maintenance: RecordMaintenance? { snapshot.flatMap(store.maintenance(for:)) }
-    private(set) var snapshot: RecordSnapshot?
+    private var maintenance: RecordMaintenance?
+    private(set) var snapshot: RecordSnapshot? {
+        didSet { maintenance = snapshot.flatMap(store.maintenance(for:)) }
+    }
     private(set) var errorMessage: String?
     private var observation: Task<Void, Never>?
 
@@ -34,8 +36,13 @@ final class PropertyScreenModel {
                 for try await next in store.snapshots() {
                     snapshot = next
                 }
-                if !Task.isCancelled { snapshot = nil }
+                if !Task.isCancelled {
+                    snapshot = nil
+                    errorMessage = Phrasing.message(for: StoreError.recordChanged)
+                }
             } catch {
+                guard !Task.isCancelled else { return }
+                snapshot = nil
                 errorMessage = Phrasing.message(for: error)
             }
         }
@@ -88,25 +95,20 @@ final class PropertyScreenModel {
     }
 
     func addSpace(name: String, kind: String?) async throws {
-        let now = clock.now()
-        let space = Space(
-            id: identifiers.next(),
-            name: try requiredName(name),
-            createdAt: now,
-            updatedAt: now,
-            kind: PropertyDraft.blank(kind ?? ""),
-            sortOrder: spaces.count
-        )
-        try await write { try $0.addSpace(space) }
+        try await saveSpace(StructureDraft(name: name, kind: kind ?? ""))
     }
 
-    func updateSpace(_ space: Space, name: String, kind: String?) async throws {
-        var edited = space
-        edited.name = try requiredName(name)
-        edited.kind = PropertyDraft.blank(kind ?? "")
-        edited.updatedAt = clock.now()
-        let saved = edited
-        try await write { try $0.updateSpace(saved) }
+    func saveSpace(_ draft: StructureDraft, editing current: Space? = nil) async throws {
+        let now = clock.now()
+        let row = Space(
+            id: current?.id ?? identifiers.next(), name: try requiredName(draft.name),
+            createdAt: current?.createdAt ?? now, updatedAt: now, parentID: draft.parentID,
+            kind: PropertyDraft.blank(draft.kind), sortOrder: current?.sortOrder ?? spaces.count,
+            notes: PropertyDraft.blank(draft.notes)
+        )
+        try await write {
+            if current == nil { try $0.addSpace(row) } else { try $0.updateSpace(row) }
+        }
     }
 
     func deleteSpace(_ id: EntityID, includingHistory: Bool) async throws {
@@ -114,23 +116,20 @@ final class PropertyScreenModel {
     }
 
     func addSystem(name: String) async throws {
-        let now = clock.now()
-        let system = System(
-            id: identifiers.next(),
-            name: try requiredName(name),
-            createdAt: now,
-            updatedAt: now,
-            sortOrder: systems.count
-        )
-        try await write { try $0.addSystem(system) }
+        try await saveSystem(StructureDraft(name: name))
     }
 
-    func updateSystem(_ system: System, name: String) async throws {
-        var edited = system
-        edited.name = try requiredName(name)
-        edited.updatedAt = clock.now()
-        let saved = edited
-        try await write { try $0.updateSystem(saved) }
+    func saveSystem(_ draft: StructureDraft, editing current: System? = nil) async throws {
+        let now = clock.now()
+        let row = System(
+            id: current?.id ?? identifiers.next(), name: try requiredName(draft.name),
+            createdAt: current?.createdAt ?? now, updatedAt: now, parentID: draft.parentID,
+            kind: PropertyDraft.blank(draft.kind), sortOrder: current?.sortOrder ?? systems.count,
+            notes: PropertyDraft.blank(draft.notes)
+        )
+        try await write {
+            if current == nil { try $0.addSystem(row) } else { try $0.updateSystem(row) }
+        }
     }
 
     func deleteSystem(_ id: EntityID, includingHistory: Bool) async throws {
@@ -140,7 +139,8 @@ final class PropertyScreenModel {
     func addComponent(_ draft: ComponentDraft) async throws -> EntityID {
         let id = identifiers.next()
         let component = try component(id: id, draft: draft, createdAt: clock.now(), status: .ComponentStatus.active, replacedBy: nil)
-        try await write { try $0.addComponent(component) }
+        let installation = try installationEvent(for: component, draft: draft)
+        try await write { try $0.addComponent(component, installation: installation) }
         return id
     }
 
@@ -164,7 +164,7 @@ final class PropertyScreenModel {
     }
 
     func replace(_ id: EntityID, with draft: ComponentDraft) async throws -> EntityID {
-        guard let existing = snapshot?.components.first(where: { $0.id == id }) else { throw StoreError.notFound }
+        guard snapshot?.components.contains(where: { $0.id == id }) == true else { throw StoreError.notFound }
         let now = clock.now()
         let replacementID = identifiers.next()
         let replacement = try component(
@@ -174,12 +174,28 @@ final class PropertyScreenModel {
             status: .ComponentStatus.active,
             replacedBy: nil
         )
-        var carried = replacement
-        if carried.spaceIDs.isEmpty { carried.spaceIDs = existing.spaceIDs }
-        if carried.systemIDs.isEmpty { carried.systemIDs = existing.systemIDs }
-        let saved = carried
-        try await write { try $0.replaceComponent(id, with: saved, now: now) }
+        let installation = try installationEvent(for: replacement, draft: draft)
+        let ruleIDs = draft.carryRules ? transferableRules(for: id).map { ($0.id, identifiers.next()) } : []
+        let carried = Dictionary(uniqueKeysWithValues: ruleIDs)
+        try await write {
+            try $0.replaceComponent(id, with: replacement, now: now, installation: installation, carriedRuleIDs: carried)
+        }
         return replacementID
+    }
+
+    func transferableRules(for id: EntityID) -> [MaintenanceRule] {
+        (snapshot?.maintenanceRules ?? []).filter {
+            $0.subject == .component(id) && $0.isActive && RuleDraft($0) != nil && Outcome.isWorkKind($0.eventKind.rawValue)
+        }
+    }
+
+    private func installationEvent(for component: Component, draft: ComponentDraft) throws -> Event? {
+        guard let date = try draft.installation.optionalDate() else { return nil }
+        return Event(
+            id: identifiers.next(), kind: .EventKind.installed, title: String(localized: "\(component.name) installed"),
+            occurredOn: date, subject: .component(component.id),
+            createdAt: component.createdAt, updatedAt: component.updatedAt
+        )
     }
 
     func deleteComponent(_ id: EntityID, includingHistory: Bool) async throws {
@@ -200,6 +216,21 @@ final class PropertyScreenModel {
 
     func deleteContact(_ id: EntityID) async throws {
         try await write { try $0.deleteContact(id) }
+    }
+
+    func saveWarranty(_ draft: WarrantyDraft, for componentID: EntityID, id: EntityID? = nil) async throws {
+        let now = clock.now()
+        let existing = snapshot?.warranties.first { $0.id == id }
+        if id != nil && existing == nil { throw StoreError.notFound }
+        let warranty = try draft.make(id: id ?? identifiers.next(), componentID: componentID,
+                                      createdAt: existing?.createdAt ?? now, updatedAt: now)
+        try await write {
+            if id == nil { try $0.addWarranty(warranty) } else { try $0.updateWarranty(warranty) }
+        }
+    }
+
+    func deleteWarranty(_ id: EntityID) async throws {
+        try await write { try $0.deleteWarranty(id) }
     }
 
     func spaceDeletion(_ id: EntityID) -> DeletionPreview {
@@ -236,18 +267,20 @@ final class PropertyScreenModel {
         snapshot?.events.filter { $0.contactID == id }.count ?? 0
     }
 
-    func timeline(kinds: Set<String> = [], subject: SubjectRef? = nil) -> [Timeline.Year] {
+    func timeline(kinds: Set<String> = [], subject: SubjectRef? = nil, limit: Int? = nil) -> [Timeline.Year] {
         guard let events = snapshot?.events else { return [] }
         let filtered = events.filter { event in
             (kinds.isEmpty || kinds.contains(event.kind.rawValue)) && (subject == nil || event.subject == subject)
         }
-        return Timeline.group(filtered)
+        return Timeline.group(filtered, limit: limit)
     }
 
-    func logEvent(_ draft: EventDraft) async throws {
+    @discardableResult
+    func logEvent(_ draft: EventDraft) async throws -> EntityID {
         let now = clock.now()
         let event = try makeEvent(id: identifiers.next(), draft: draft, createdAt: now, updatedAt: now)
         try await write { try $0.logEvent(event) }
+        return event.id
     }
 
     func updateEvent(_ id: EntityID, draft: EventDraft) async throws {
@@ -262,46 +295,51 @@ final class PropertyScreenModel {
 
     func addRule(_ draft: RuleDraft) async throws {
         let now = clock.now()
-        let ruleID = identifiers.next()
-        let schedule = try draft.schedule()
-        guard let kind = Vocabulary(draft.kind), Outcome.isWorkKind(kind.rawValue) else { throw FormError.emptyName }
-        let rule = MaintenanceRule(
-            id: ruleID,
-            subject: draft.subject,
-            title: try requiredName(draft.title),
-            schedule: schedule.jsonText,
-            createdAt: now,
-            updatedAt: now,
-            eventKind: kind,
-            leadDays: try draft.lead(),
-            instructions: PropertyDraft.blank(draft.instructions)
-        )
-        let lastDone = try draft.recordedLastDone()
-        let eventID = identifiers.next()
-        try await write { store in
-            try store.addRule(rule)
-            if let lastDone {
-                try store.logEvent(
-                    Event(
-                        id: eventID,
-                        kind: kind,
-                        title: rule.title,
-                        occurredOn: lastDone,
-                        subject: rule.subject,
-                        createdAt: now,
-                        updatedAt: now,
-                        ruleID: rule.id
-                    )
-                )
-            }
+        let rule = try makeRule(draft, id: identifiers.next(), createdAt: now, updatedAt: now)
+        let lastDone = try draft.lastDone.optionalDate()
+        let event = lastDone.map { date in
+            Event(id: identifiers.next(), kind: rule.eventKind, title: rule.title, occurredOn: date,
+                  subject: rule.subject, createdAt: now, updatedAt: now, ruleID: rule.id, contactID: rule.contactID)
         }
+        try await write { try $0.addRule(rule, initialEvent: event) }
     }
 
-    func logMaintenance(ruleID: EntityID, on date: PartialDate, title: String?) async throws {
+    func updateRule(_ id: EntityID, draft: RuleDraft) async throws {
+        guard let previous = snapshot?.maintenanceRules.first(where: { $0.id == id }) else { throw StoreError.notFound }
+        let rule = try makeRule(draft, id: id, createdAt: previous.createdAt, updatedAt: clock.now())
+        try await write { try $0.updateRule(rule) }
+    }
+
+    func deleteRule(_ id: EntityID) async throws {
+        try await write { try $0.deleteRule(id) }
+    }
+
+    private func makeRule(_ draft: RuleDraft, id: EntityID, createdAt: Instant, updatedAt: Instant) throws -> MaintenanceRule {
+        guard let kind = Vocabulary(draft.kind), Outcome.isWorkKind(kind.rawValue) else { throw StoreError.ruleKindMustBeWork }
+        return MaintenanceRule(
+            id: id, subject: draft.subject, title: try requiredName(draft.title), schedule: try draft.schedule().jsonText,
+            createdAt: createdAt, updatedAt: updatedAt, eventKind: kind, leadDays: try draft.lead(),
+            instructions: PropertyDraft.blank(draft.instructions), contactID: draft.contactID, isActive: draft.isActive
+        )
+    }
+
+    @discardableResult
+    func logMaintenance(ruleID: EntityID, on date: PartialDate, title: String?) async throws -> EntityID {
+        try await saveMaintenance(ruleID: ruleID, draft: MaintenanceDraft(occurredOn: date, title: title))
+    }
+
+    func logMaintenance(ruleID: EntityID, event draft: EventDraft) async throws -> EntityID {
+        try await saveMaintenance(ruleID: ruleID, draft: MaintenanceDraft(
+            occurredOn: try EventEntry.partialDate(draft), title: PropertyDraft.blank(draft.title),
+            notes: PropertyDraft.blank(draft.notes), contactID: draft.contactID, cost: try EventEntry.cost(draft)
+        ))
+    }
+
+    private func saveMaintenance(ruleID: EntityID, draft: MaintenanceDraft) async throws -> EntityID {
         let now = clock.now()
         let id = identifiers.next()
-        let draft = MaintenanceDraft(occurredOn: date, title: title)
         try await write { try $0.logMaintenance(ruleID: ruleID, draft: draft, id: id, now: now) }
+        return id
     }
 
     func skip(ruleID: EntityID, today: CivilDate, expected: SkipPreview? = nil) async throws {
@@ -312,35 +350,71 @@ final class PropertyScreenModel {
 
     func ruleStatus(_ rule: MaintenanceRule) -> RuleStatus? {
         guard let today = today() else { return nil }
-        return try? maintenance?.status(rule.id, today: today)
+        return maintenance?.status(rule, today: today)
     }
 
     func skipPreview(ruleID: EntityID, on date: CivilDate) -> SkipPreview? {
-        try? maintenance?.previewSkipping(ruleID, on: date)
+        guard let rule = snapshot?.maintenanceRules.first(where: { $0.id == ruleID }) else { return nil }
+        return maintenance?.skipPreview(rule, on: date)
     }
 
     func logPreview(ruleID: EntityID, on date: PartialDate, today: CivilDate) -> CivilDate? {
-        try? maintenance?.previewLogging(ruleID, on: date, today: today)
+        guard let rule = snapshot?.maintenanceRules.first(where: { $0.id == ruleID }) else { return nil }
+        return maintenance?.logPreview(rule, on: date, today: today)
     }
 
-    func search(_ text: String) async -> [SearchHit] {
+    func search(_ text: String) async throws -> [SearchHit] {
         let store = store
-        return (try? await Task.detached { try store.search(text) }.value) ?? []
+        return try await Task.detached { try store.search(text) }.value
     }
 
-    func attach(from source: URL, filename: String, title: String) async throws {
+    func attach(from source: URL, filename: String, title: String? = nil,
+                mediaType: String = "application/octet-stream", kind: Vocabulary = .AttachmentKind.other,
+                target: AttachmentLinkTarget? = nil) async throws {
         let now = clock.now()
         let row = Attachment(
             id: identifiers.next(),
             sha256: "pending",
             byteSize: 0,
-            mediaType: "application/octet-stream",
+            mediaType: mediaType,
             filename: filename,
             createdAt: now,
             updatedAt: now,
-            title: title
+            kind: kind,
+            title: title ?? (filename as NSString).deletingPathExtension,
+            links: target.map { [AttachmentLink(id: identifiers.next(), target: $0)] } ?? []
         )
         try await write { _ = try $0.attachFile(source: source, attachment: row, now: now) }
+    }
+
+    func updateDocument(_ id: EntityID, draft: DocumentDraft) async throws {
+        let date = try draft.date.optionalDate()
+        guard let kind = Vocabulary(draft.kind) else { throw FormError.emptyName }
+        let title = PropertyDraft.blank(draft.title)
+        let notes = PropertyDraft.blank(draft.notes)
+        let now = clock.now()
+        try await write { try $0.updateAttachmentDetails(id, title: title, kind: kind, date: date, notes: notes, now: now) }
+    }
+
+    func linkDocument(_ id: EntityID, to target: AttachmentLinkTarget) async throws {
+        let link = AttachmentLink(id: identifiers.next(), target: target)
+        let now = clock.now()
+        try await write { try $0.linkAttachment(id, link: link, now: now) }
+    }
+
+    func unlinkDocument(_ link: EntityID) async throws {
+        try await write { try $0.deleteAttachmentLink(link) }
+    }
+
+    func deleteDocument(_ id: EntityID) async throws {
+        try await write { try $0.deleteAttachment(id) }
+    }
+
+    func documentFile(_ attachment: Attachment, verifying: Bool = true) async throws -> DocumentFile {
+        let store = store
+        return try await Task.detached {
+            try DocumentFile(attachment: attachment, store: store, verifying: verifying)
+        }.value
     }
 
     func today() -> CivilDate? {
@@ -358,8 +432,9 @@ final class PropertyScreenModel {
         let store = store
         do {
             snapshot = try await Task.detached { try store.snapshot() }.value
+            errorMessage = nil
         } catch {
-            errorMessage = Phrasing.message(for: error)
+            errorMessage = Phrasing.message(for: error, fallback: String(localized: "AsKept could not read this property."))
         }
     }
 
@@ -392,12 +467,12 @@ final class PropertyScreenModel {
         status: Vocabulary,
         replacedBy: EntityID?
     ) throws -> Component {
-        guard let kind = Vocabulary(draft.kind) else { throw FormError.emptyName }
+        guard let kind = PropertyDraft.blank(draft.kind).flatMap(Vocabulary.init) else { throw FormError.emptyName }
         let now = clock.now()
-        let specs = try draft.specs.map { spec in
+        let specs = try draft.specs.enumerated().map { index, spec in
             let label = try requiredName(spec.label)
             let value = try requiredName(spec.value)
-            return ComponentSpec(id: spec.id, label: label, value: value)
+            return ComponentSpec(id: spec.id, label: label, value: value, sortOrder: index)
         }
         return Component(
             id: id,
@@ -448,6 +523,8 @@ final class PropertyScreenModel {
             role: PropertyDraft.blank(draft.role),
             phone: PropertyDraft.blank(draft.phone),
             email: PropertyDraft.blank(draft.email),
+            website: PropertyDraft.blank(draft.website),
+            address: PropertyDraft.blank(draft.address),
             notes: PropertyDraft.blank(draft.notes)
         )
     }

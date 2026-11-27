@@ -11,7 +11,11 @@ struct Manifest {
     let blobs: [String: UInt64]
 
     init(_ bytes: Data) throws {
-        guard let manifest = (try? JSONText.parseUTF8(bytes)) as? [String: Any],
+        let parsed: Any
+        do { parsed = try JSONText.parseUTF8(bytes) }
+        catch ArchiveError.archiveLimit { throw ArchiveError.archiveLimit }
+        catch { throw ArchiveError.invalidManifest }
+        guard let manifest = parsed as? [String: Any],
               manifest["format"] as? String == "askept-record",
               let version = manifest["format_version"] as? String,
               let major = Self.majorVersion(version)

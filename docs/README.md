@@ -36,3 +36,5 @@ The implementation plan is the source of decisions. A change that contradicts it
 | [0013](adr/0013.md) | Resolving a schedule is not evidence that the work was done. |
 | [0014](adr/0014.md) | An older client never overwrites a newer record with loss. |
 | [0015](adr/0015.md) | One subject per event; grouped work is reserved and not built yet. |
+
+[V1 completion and validation](V1_STATUS.md) records the milestone audit, performance bounds, and release gates.

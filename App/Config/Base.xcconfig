@@ -3,4 +3,8 @@
 ASKEPT_BUNDLE_IDENTIFIER = provisional.askept.app
 ASKEPT_DOCUMENT_TYPE = provisional.askept.record
 
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
+DEVELOPMENT_TEAM =
+
 #include? "Local.xcconfig"

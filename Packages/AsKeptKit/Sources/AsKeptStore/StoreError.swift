@@ -5,9 +5,11 @@ public enum StoreError: Error, Equatable, Sendable {
     case notFound
     case recordExists
     case recordChanged
+    case snapshotIdentityMismatch
     case newerSchema(found: Int, supported: Int)
     case missingSchema
     case corruptRecord(String)
+    case unavailable(RecordIssue)
     case historyBlocksDeletion(eventCount: Int)
     case childrenBlockDeletion(count: Int)
     case contactBlocksDeletion
@@ -16,6 +18,7 @@ public enum StoreError: Error, Equatable, Sendable {
     case skipChanged
     case skipNotAvailable
     case duplicateInstall
+    case componentAlreadyRetired
     case held
     case validation(RecordValidationError)
 }
@@ -28,6 +31,19 @@ public enum RecordMode: Hashable, Sendable {
     case editable
     case held
     case newerDatabaseSchema
+    case unavailable(RecordIssue)
+}
+
+public enum RecordIssue: Hashable, Sendable {
+    case missingDatabase
+    case invalidLocation
+    case identityMismatch
+    case unreadable
+}
+
+enum RecordRevision: Hashable, Sendable {
+    case database(String)
+    case legacyHeld(device: UInt64, inode: UInt64, digest: String)
 }
 
 public struct RecordSummary: Hashable, Sendable {
@@ -35,8 +51,15 @@ public struct RecordSummary: Hashable, Sendable {
     public let name: String
     public let updatedAt: Instant
     public let mode: RecordMode
+    let revision: RecordRevision?
 
     public var needsNewerApp: Bool { mode == .newerDatabaseSchema }
+    public var issue: RecordIssue? {
+        if case .unavailable(let issue) = mode { return issue }
+        return nil
+    }
+    public var canOpen: Bool { mode == .editable || mode == .held }
+    public var canRemove: Bool { issue != .invalidLocation }
 }
 
 public struct HeldDocuments: Hashable, Sendable {
@@ -52,6 +75,7 @@ public struct HeldDocuments: Hashable, Sendable {
 public enum RecordImportDestination: Sendable {
     case newRecord
     case replace(RecordSummary)
+    case liftHold(RecordSummary)
 }
 
 public struct MaintenanceDraft: Hashable, Sendable {

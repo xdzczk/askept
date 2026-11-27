@@ -10,8 +10,10 @@ import UIKit
 #endif
 
 enum ExportLog {
+    static let revisionKey = "askept.lastExportRevision"
     static func remember(_ id: EntityID, at instant: Instant, defaults: UserDefaults = .standard) {
         defaults.set(instant.isoText, forKey: key(id))
+        defaults.set(defaults.integer(forKey: revisionKey) &+ 1, forKey: revisionKey)
     }
 
     static func lastExport(_ id: EntityID, defaults: UserDefaults = .standard) -> Instant? {
@@ -111,8 +113,8 @@ struct CopyExportPicker: UIViewControllerRepresentable {
 #endif
 
 struct PassphraseEntry: View {
-    var title: String
-    var detail: String
+    var title: LocalizedStringKey
+    var detail: LocalizedStringKey
     var confirm: Bool
     var message: String?
     var submit: (String) -> Void
@@ -138,10 +140,11 @@ struct PassphraseEntry: View {
             .navigationTitle(title)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Continue") { confirmAndSubmit() }
+                        .keyboardShortcut(.defaultAction)
                         .accessibilityIdentifier("continuePassphrase")
                 }
             }
@@ -150,11 +153,11 @@ struct PassphraseEntry: View {
 
     private func confirmAndSubmit() {
         if text.isEmpty {
-            localMessage = "A passphrase is required."
+            localMessage = String(localized: "A passphrase is required.")
             return
         }
         if confirm && text != again {
-            localMessage = "The two passphrases do not match."
+            localMessage = String(localized: "The two passphrases do not match.")
             return
         }
         localMessage = nil

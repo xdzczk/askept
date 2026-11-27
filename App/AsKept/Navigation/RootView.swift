@@ -6,6 +6,8 @@ struct RootView: View {
     @State private var library: LibraryScreenModel
     @State private var property: PropertyScreenModel?
     @State private var showSettings = false
+    @State private var loggingEvent = false
+    @State private var propertyReadError: String?
     @State private var showImporter = false
     @State private var importAfterSettings = false
     @State private var pendingOpenURL: URL?
@@ -22,15 +24,55 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if library.records.isEmpty {
+            if let message = library.libraryReadError {
+                ContentUnavailableView {
+                    Label("Could not open the library", systemImage: "externaldrive.badge.exclamationmark")
+                } description: {
+                    Text(message)
+                } actions: {
+                    Button("Try again") { Task { await library.reload() } }
+                }
+            } else if library.isOpeningLibrary && library.records.isEmpty {
+                ProgressView("Opening your property library")
+            } else if library.records.isEmpty {
                 FirstLaunchView(library: library, restoreCopy: { showImporter = true })
+            } else if !usesColumns, let record = library.selectedRecord, !record.canOpen {
+                NavigationStack {
+                    if record.issue != nil {
+                        UnavailableRecordPage(record: record, library: library, openSettings: { showSettings = true })
+                            .toolbar { unavailableSwitcher }
+                    } else {
+                        NewerRecordPage().toolbar { unavailableSwitcher }
+                    }
+                }
+            } else if let message = propertyReadError ?? (property?.snapshot == nil ? property?.errorMessage : nil) {
+                ContentUnavailableView {
+                    Label("Could not open the property", systemImage: "house")
+                } description: {
+                    Text(message)
+                } actions: {
+                    Button("Try again") { Task { await library.retryAccess() } }
+                    Picker("Property", selection: Bindable(library).selectedID) {
+                        RecordPickerOptions(records: library.records)
+                    }
+                    Button("Settings") { showSettings = true }
+                }
             } else if usesColumns {
-                SplitShell(environment: environment, library: library, property: property, showSettings: $showSettings)
+                SplitShell(environment: environment, library: library, property: property, showSettings: $showSettings,
+                           logEvent: { loggingEvent = true })
             } else {
                 PhoneShell(environment: environment, library: library, property: property, showSettings: $showSettings)
+                    .id(Selection(id: library.selectedID, revision: library.selectionRevision))
             }
         }
-        .id(Selection(id: library.selectedID, revision: library.selectionRevision))
+        .safeAreaInset(edge: .bottom) {
+            if library.restoring && library.restoreStep == nil {
+                ProgressView("Opening the copy")
+                    .padding(8)
+                    .frame(maxWidth: .infinity)
+                    .background(.regularMaterial)
+            }
+        }
         .safeAreaInset(edge: .top) {
             if property?.isHeld == true {
                 Text(Phrasing.heldNotice)
@@ -59,6 +101,12 @@ struct RootView: View {
                 }
             )
         }
+        .sheet(isPresented: $loggingEvent) {
+            if let property {
+                EventForm(property: property, draft: property.newEventDraft(), title: "Log an event",
+                          attachingAfterSave: true, save: { try await property.logEvent($0) })
+            }
+        }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [RecordDocument.contentType, .data]) { result in
             switch result {
             case .success(let url):
@@ -83,6 +131,15 @@ struct RootView: View {
             } else {
                 Task { await library.beginRestore(url) }
             }
+        }
+    }
+
+    private var unavailableSwitcher: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) {
+            Picker("Property", selection: Bindable(library).selectedID) {
+                RecordPickerOptions(records: library.records)
+            }
+            .accessibilityIdentifier("propertySwitcher")
         }
     }
 
@@ -118,6 +175,7 @@ struct RootView: View {
     private func openSelection() async {
         property?.stop()
         property = nil
+        propertyReadError = nil
         do {
             guard let store = try await library.openSelected() else {
                 property = nil
@@ -135,7 +193,7 @@ struct RootView: View {
         } catch {
             guard !Task.isCancelled else { return }
             property = nil
-            library.reportRestoreError(error)
+            propertyReadError = Phrasing.message(for: error, fallback: String(localized: "AsKept could not open this local property."))
         }
     }
 

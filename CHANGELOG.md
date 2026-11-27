@@ -11,18 +11,32 @@ The marketing version in the Xcode project is 0.1.0. This file starts with the r
 
 ### Added
 
+- Native document intake from Files, Photos, camera, drag and drop on Mac, and paste. Documents can link to multiple objects and events and open in Quick Look.
+- Editable warranties, contractor details and relationships, component replacement lineage, and a property dossier.
+- Verified snapshot and blob fingerprints in the independent archive validator.
+
 - A local property record: structure, history, maintenance, documents, search, and a portable `.askept` copy.
 - An optional age v1 passphrase wrapper for a copy. The passphrase is not stored.
 - Repository guides: README, documentation index, contributing guide, code of conduct, changelog, and issue and pull request templates.
 
 ### Changed
 
+- First launch introduces the home record before the local storage promise.
+- Timeline and event entry preserve date precision and present costs as human amounts. Maintenance editors preview dates before saving.
+- Search opens the matched item, and the v3 SQLite migration fills in the updated search index for existing records.
+- Settings separates local reminders, copy and restore, verification, and destructive deletion.
+
 - Archive and age payloads stream through files. Stored ZIP64 entries support large copies, with independent manifest, blob, and schema verification.
 - Passphrase copies use Swift Crypto with the standard age work factor (256 MiB main allocation) and a 257 MiB KDF limit.
 - The Xcode application builds and runs unit tests in CI for macOS and iOS Simulator.
+- Journal entries, new attachments, and new attachment links update only their affected rows after normal validation. Archive import continues to write a complete verified snapshot.
 
 ### Fixed
 
 - Restore now asks before replacing a record and publishes a verified replacement atomically. A failed import preserves the existing record.
 - Held records stay read-only, stop maintenance reminders immediately, and rebuild on launch when the reader understands the retained document.
 - Skip previews use the actual action date and match the saved schedule outcome.
+- A missing, damaged, or mismatched property database remains separately listed with retry and recovery guidance. Other properties and their reminders remain available.
+- Restore uses a transactionally updated local revision to detect intervening edits and replacements. The user reviews the refreshed collision before any replacement.
+- Retirement and replacement pause every old maintenance rule. Carried rules begin separately and preserve the original work history.
+- Reference archive readers cap ZIP entry counts and JSON structure before parsing. File-backed staging checks available capacity and publishes only completed outputs.

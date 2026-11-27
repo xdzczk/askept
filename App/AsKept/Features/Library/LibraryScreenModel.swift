@@ -17,6 +17,8 @@ final class LibraryScreenModel {
     private(set) var restoring = false
     private(set) var selectionRevision = 0
     private var started = false
+    private(set) var isOpeningLibrary = true
+    private(set) var libraryReadError: String?
     private(set) var errorMessage: String?
 
     init(environment: AppEnvironment) {
@@ -31,7 +33,7 @@ final class LibraryScreenModel {
         do {
             _ = try await Task.detached { try library.removeAbandonedStaging() }.value
         } catch {
-            restoreNotice = "AsKept could not clear some abandoned local files."
+            restoreNotice = String(localized: "AsKept could not clear some abandoned local files.")
         }
         do {
             let failures = try await Task.detached {
@@ -44,7 +46,7 @@ final class LibraryScreenModel {
                             return try AsKeptArchive.readRetained(manifest: documents.manifest, record: documents.record, blob: blob)
                         }
                         guard incoming.fullyUnderstood else { continue }
-                        try Self.install(incoming, in: library, destination: .replace(local), snapshot: incoming.snapshot, now: now)
+                        try Self.install(incoming, in: library, destination: .liftHold(local), snapshot: incoming.snapshot, now: now)
                     } catch {
                         failures += 1
                     }
@@ -52,17 +54,89 @@ final class LibraryScreenModel {
                 return failures
             }.value
             if failures != 0 {
-                restoreNotice = "AsKept could not rebuild a held record. It can still be viewed and exported."
+                restoreNotice = String(localized: "AsKept could not rebuild a held record. It can still be viewed and exported.")
             }
         } catch { reportRestoreError(error) }
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--test-held-record") {
+            await loadHeldTestRecord()
+        }
+        if ProcessInfo.processInfo.arguments.contains("--test-unavailable-record") {
+            await loadUnavailableTestRecord()
+        }
+        #endif
         await reload()
+        isOpeningLibrary = false
         await environment.refreshReminders()
+        await collectOldBlobs(now: now)
     }
+
+    private func collectOldBlobs(now: Instant, defaults: UserDefaults = .standard) async {
+        let key = "askept.lastCleanup"
+        let milliseconds = now.millisecondsSinceUnixEpoch
+        if let previous = Int64(defaults.string(forKey: key) ?? ""),
+           milliseconds >= previous && milliseconds - previous < 7 * 86_400_000 { return }
+        let editable = records.filter { $0.mode == .editable }.map(\.id)
+        guard !editable.isEmpty else { return }
+        let library = environment.library
+        do {
+            try await Task.detached {
+                for id in editable { _ = try library.open(id).garbageCollect(now: now) }
+            }.value
+            defaults.set(String(milliseconds), forKey: key)
+        } catch {
+            if restoreNotice == nil && restoreError == nil {
+                restoreNotice = String(localized: "AsKept could not clean up some unused file data.")
+            }
+        }
+    }
+
+    #if DEBUG
+    private func loadUnavailableTestRecord() async {
+        do {
+            let damaged = Self.unavailableTestID
+            let folder = environment.library.root.appendingPathComponent(damaged.rawValue)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            try Data("Test fixture: damaged database".utf8).write(to: folder.appendingPathComponent("record.sqlite"))
+            _ = try await loadSample()
+        } catch { reportRestoreError(error) }
+    }
+
+    private static let unavailableTestID = EntityID("00000000-0000-4000-8000-000000000001")!
+
+    private func loadHeldTestRecord() async {
+        do {
+            let snapshot = DemoProperty.make()
+            let now = environment.clock.now()
+            let library = environment.library
+            try await Task.detached {
+                guard try library.summary(snapshot.property.id) == nil else { return }
+                let source = try AsKeptArchive.read(
+                    AsKeptArchive.export(snapshot: snapshot, blobs: DemoProperty.blobs, exportedAt: now)
+                )
+                guard var document = try JSONSerialization.jsonObject(with: source.recordJSON) as? [String: Any],
+                      var manifest = try JSONSerialization.jsonObject(with: source.manifestJSON) as? [String: Any] else {
+                    throw ArchiveError.invalidManifest
+                }
+                document["future_collection"] = []
+                let record = try JSONSerialization.data(withJSONObject: document, options: [.sortedKeys])
+                manifest["record"] = ["path": "record.json", "sha256": SHA256.hex(record), "bytes": record.count]
+                let held = HeldDocuments(record: record, manifest: try JSONSerialization.data(withJSONObject: manifest))
+                try library.install(snapshot, destination: .newRecord, held: held) { directory in
+                    for bytes in source.blobs.values {
+                        _ = try BlobStore.ingest(recordDirectory: directory, bytes: bytes, now: now)
+                    }
+                }
+            }.value
+        } catch { reportRestoreError(error) }
+    }
+    #endif
 
     func reload() async {
         let library = environment.library
         do {
             let loaded = try await Task.detached { try library.records() }.value
+            libraryReadError = nil
             records = loaded.sorted { lhs, rhs in
                 if lhs.updatedAt != rhs.updatedAt { return lhs.updatedAt > rhs.updatedAt }
                 return lhs.id < rhs.id
@@ -70,10 +144,16 @@ final class LibraryScreenModel {
             if let selectedID, records.contains(where: { $0.id == selectedID }) {
                 return
             }
-            selectedID = records.first { !$0.needsNewerApp }?.id ?? records.first?.id
+            selectedID = records.first(where: \.canOpen)?.id ?? records.first?.id
         } catch {
-            errorMessage = Phrasing.message(for: error)
+            libraryReadError = Phrasing.message(for: error, fallback: String(localized: "AsKept could not read its local property library."))
         }
+    }
+
+    func retryAccess() async {
+        await reload()
+        selectionRevision += 1
+        await environment.refreshReminders()
     }
 
     func create(_ draft: PropertyDraft) async throws -> EntityID {
@@ -131,7 +211,7 @@ final class LibraryScreenModel {
 
     func openSelected() async throws -> RecordStore? {
         guard let selectedID else { return nil }
-        guard records.first(where: { $0.id == selectedID })?.needsNewerApp != true else {
+        guard selectedRecord?.canOpen != false else {
             return nil
         }
         let library = environment.library
@@ -150,8 +230,12 @@ final class LibraryScreenModel {
                 let copy = workspace.url.appendingPathComponent("incoming.askept")
                 let accessed = url.startAccessingSecurityScopedResource()
                 defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-                guard url.isFileURL, try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                guard url.isFileURL, values.isRegularFile == true else {
                     throw ArchiveError.unexpectedEntry
+                }
+                if let size = values.fileSize, size >= 0 {
+                    try ArchiveWorkspace.requireSpace(for: [UInt64(size)], at: workspace.url)
                 }
                 try FileManager.default.copyItem(at: url, to: copy)
                 return ImportFile(url: copy, workspace: workspace)
@@ -184,6 +268,7 @@ final class LibraryScreenModel {
             return
         }
         restoring = true
+        restoreError = nil
         defer { restoring = false }
         do {
             switch choice {
@@ -198,6 +283,21 @@ final class LibraryScreenModel {
                 try await importRecord(incoming, destination: .newRecord, clone: clone)
             case .cancel:
                 break
+            }
+        } catch StoreError.recordChanged {
+            let library = environment.library
+            do {
+                let current = try await Task.detached { try library.summary(collision.incoming.recordID) }.value
+                if let current {
+                    restoreStep = .collision(RestoreCollision(incoming: collision.incoming, local: current))
+                    restoreError = String(localized: "The local record changed. Review it before choosing Replace again.")
+                } else {
+                    restoreStep = nil
+                    reportRestoreError(StoreError.recordChanged)
+                }
+            } catch {
+                restoreStep = nil
+                reportRestoreError(error)
             }
         } catch {
             restoreStep = nil
@@ -217,7 +317,9 @@ final class LibraryScreenModel {
     }
 
     func reportRestoreError(_ error: Error) {
-        restoreError = Phrasing.message(for: error)
+        let failure = error as NSError
+        guard failure.domain != NSCocoaErrorDomain || failure.code != NSUserCancelledError else { return }
+        restoreError = Phrasing.message(for: error, fallback: String(localized: "AsKept could not open this copy. Check that the file is available and there is enough storage on this device."))
     }
 
     private func inspectRestore(_ file: ImportFile, passphrase: String? = nil) async throws {
@@ -289,7 +391,7 @@ final class LibraryScreenModel {
         if incoming.fullyUnderstood {
             await environment.refreshReminders()
         } else {
-            restoreNotice = "This record is held read-only. This device will give no maintenance guidance or reminders for it until AsKept is updated."
+            restoreNotice = String(localized: "This record is held read-only. This device will give no maintenance guidance or reminders for it until AsKept is updated.")
         }
     }
 
@@ -298,6 +400,12 @@ final class LibraryScreenModel {
         snapshot: RecordSnapshot, now: Instant
     ) throws {
         let held = incoming.fullyUnderstood ? nil : HeldDocuments(record: incoming.recordJSON, manifest: incoming.manifestJSON)
+        var sizesByHash: [String: UInt64] = [:]
+        for attachment in snapshot.attachments {
+            guard let bytes = UInt64(exactly: attachment.byteSize) else { throw ArchiveError.alteredBlob }
+            sizesByHash[attachment.sha256] = bytes
+        }
+        try ArchiveWorkspace.requireSpace(for: sizesByHash.values, at: library.root)
         try library.install(snapshot, destination: destination, held: held) { directory in
             for (hash, source) in incoming.blobs {
                 let stored = try BlobStore.ingest(recordDirectory: directory, source: source, now: now)
@@ -306,8 +414,6 @@ final class LibraryScreenModel {
         }
     }
 
-    var selectedNeedsNewerApp: Bool {
-        guard let selectedID else { return false }
-        return records.first { $0.id == selectedID }?.needsNewerApp == true
-    }
+    var selectedRecord: RecordSummary? { records.first { $0.id == selectedID } }
+    var selectedNeedsNewerApp: Bool { selectedRecord?.needsNewerApp == true }
 }

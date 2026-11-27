@@ -27,5 +27,18 @@ public final class ArchiveWorkspace: Sendable {
         if code != 0 { throw NSError(domain: NSPOSIXErrorDomain, code: Int(code)) }
     }
 
+    /// A preflight estimate. Actual filesystem writes still handle a volume filling concurrently.
+    public static func requireSpace(for sizes: some Sequence<UInt64>, at directory: URL) throws {
+        let required = try sizes.reduce(UInt64(0)) { total, size in
+            let (sum, overflow) = total.addingReportingOverflow(size)
+            guard !overflow, sum <= Int64.max else { throw ArchiveError.archiveLimit }
+            return sum
+        }
+        let fileSystem = try FileManager.default.attributesOfFileSystem(forPath: directory.path)
+        if let free = fileSystem[.systemFreeSize] as? NSNumber, required > free.uint64Value {
+            throw ArchiveError.insufficientStorage
+        }
+    }
+
     deinit { do { try FileManager.default.removeItem(at: url) } catch {} }
 }

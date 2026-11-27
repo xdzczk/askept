@@ -14,33 +14,33 @@
 		A5CE00000000000000000095 /* AsKeptStore in Frameworks */ = {isa = PBXBuildFile; productRef = A5CE00000000000000000045 /* AsKeptStore */; };
 		A5CE00000000000000000096 /* AsKeptFixtures in Frameworks */ = {isa = PBXBuildFile; productRef = A5CE00000000000000000046 /* AsKeptFixtures */; };
 		A5CE00000000000000000098 /* AsKeptArchive in Frameworks */ = {isa = PBXBuildFile; productRef = A5CE00000000000000000048 /* AsKeptArchive */; };
-		A5CE00000000000000000201 /* AsKeptApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000101 /* AsKeptApp.swift */; };
-		A5CE00000000000000000202 /* AppEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000102 /* AppEnvironment.swift */; };
-		A5CE00000000000000000203 /* SystemClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000103 /* SystemClock.swift */; };
-		A5CE00000000000000000204 /* IdentifierSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000104 /* IdentifierSource.swift */; };
-		A5CE00000000000000000205 /* Phrasing.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000105 /* Phrasing.swift */; };
-		A5CE00000000000000000206 /* PropertyDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000106 /* PropertyDraft.swift */; };
-		A5CE00000000000000000207 /* LibraryScreenModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000107 /* LibraryScreenModel.swift */; };
-		A5CE00000000000000000208 /* FirstLaunchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000108 /* FirstLaunchView.swift */; };
-		A5CE00000000000000000209 /* ComponentDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000109 /* ComponentDraft.swift */; };
-		A5CE00000000000000000210 /* PropertyScreenModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000110 /* PropertyScreenModel.swift */; };
-		A5CE00000000000000000211 /* PropertyBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000111 /* PropertyBrowser.swift */; };
-		A5CE00000000000000000212 /* NowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000112 /* NowView.swift */; };
-		A5CE00000000000000000219 /* EventDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000128 /* EventDraft.swift */; };
-		A5CE00000000000000000220 /* TimelineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000129 /* TimelineView.swift */; };
-		A5CE00000000000000000221 /* Maintenance.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000131 /* Maintenance.swift */; };
-		A5CE00000000000000000222 /* MaintenanceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000132 /* MaintenanceViews.swift */; };
-		A5CE00000000000000000213 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000113 /* SettingsView.swift */; };
-		A5CE00000000000000000214 /* ComponentViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000114 /* ComponentViews.swift */; };
-		A5CE00000000000000000215 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000115 /* RootView.swift */; };
-		A5CE00000000000000000216 /* Shells.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000116 /* Shells.swift */; };
-		A5CE00000000000000000217 /* StructureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000117 /* StructureTests.swift */; };
-		A5CE00000000000000000218 /* SmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000118 /* SmokeTests.swift */; };
-		A5CE00000000000000000223 /* ExportCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000134 /* ExportCopy.swift */; };
-		A5CE00000000000000000224 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000135 /* PrivacyInfo.xcprivacy */; };
-		A5CE00000000000000000225 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000136 /* Localizable.xcstrings */; };
-		A5CE00000000000000000226 /* RestoreCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000139 /* RestoreCopy.swift */; };
-		A5CE00000000000000000227 /* ReminderScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CE00000000000000000140 /* ReminderScheduler.swift */; };
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -66,36 +66,37 @@
 		A5CE00000000000000000023 /* AsKeptUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AsKeptUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A5CE00000000000000000083 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 		A5CE00000000000000000084 /* Local.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Local.xcconfig.example"; sourceTree = "<group>"; };
-		A5CE00000000000000000101 /* AsKeptApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AsKeptApp.swift; sourceTree = "<group>"; };
-		A5CE00000000000000000102 /* AppEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppEnvironment.swift; sourceTree = "<group>"; };
-		A5CE00000000000000000103 /* SystemClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemClock.swift; sourceTree = "<group>"; };
-		A5CE00000000000000000104 /* IdentifierSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IdentifierSource.swift; sourceTree = "<group>"; };
-		A5CE00000000000000000105 /* Phrasing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phrasing.swift; sourceTree = "<group>"; };
-		A5CE00000000000000000106 /* PropertyDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PropertyDraft.swift; sourceTree = "<group>"; };
-		A5CE00000000000000000107 /* LibraryScreenModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryScreenModel.swift; sourceTree = "<group>"; };
-		A5CE00000000000000000108 /* FirstLaunchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstLaunchView.swift; sourceTree = "<group>"; };
-		A5CE00000000000000000109 /* ComponentDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComponentDraft.swift; sourceTree = "<group>"; };
-		A5CE00000000000000000110 /* PropertyScreenModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PropertyScreenModel.swift; sourceTree = "<group>"; };
-		A5CE00000000000000000111 /* PropertyBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PropertyBrowser.swift; sourceTree = "<group>"; };
-		A5CE00000000000000000112 /* NowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowView.swift; sourceTree = "<group>"; };
-		A5CE00000000000000000128 /* EventDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventDraft.swift; sourceTree = "<group>"; };
-		A5CE00000000000000000129 /* TimelineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineView.swift; sourceTree = "<group>"; };
-		A5CE00000000000000000131 /* Maintenance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Maintenance.swift; sourceTree = "<group>"; };
-		A5CE00000000000000000132 /* MaintenanceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaintenanceViews.swift; sourceTree = "<group>"; };
-		A5CE00000000000000000113 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
-		A5CE00000000000000000114 /* ComponentViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComponentViews.swift; sourceTree = "<group>"; };
-		A5CE00000000000000000115 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
-		A5CE00000000000000000116 /* Shells.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shells.swift; sourceTree = "<group>"; };
-		A5CE00000000000000000117 /* StructureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StructureTests.swift; sourceTree = "<group>"; };
-		A5CE00000000000000000118 /* SmokeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmokeTests.swift; sourceTree = "<group>"; };
-		A5CE00000000000000000134 /* ExportCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportCopy.swift; sourceTree = "<group>"; };
-		A5CE00000000000000000135 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xcprivacy; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
-		A5CE00000000000000000136 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
-		A5CE00000000000000000137 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
-		A5CE00000000000000000138 /* AsKept.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AsKept.entitlements; sourceTree = "<group>"; };
-		A5CE00000000000000000139 /* RestoreCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestoreCopy.swift; sourceTree = "<group>"; };
-		A5CE00000000000000000140 /* ReminderScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderScheduler.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		A5CE00000000000000000014 /* Non-resource configuration files */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				AsKept.entitlements,
+				Info.plist,
+			);
+			target = A5CE00000000000000000002 /* AsKept */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		A5CE00000000000000000011 /* AsKept */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (A5CE00000000000000000014 /* Non-resource configuration files */,);
+			path = AsKept;
+			sourceTree = "<group>";
+		};
+		A5CE00000000000000000012 /* AsKeptTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = AsKeptTests;
+			sourceTree = "<group>";
+		};
+		A5CE00000000000000000013 /* AsKeptUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = AsKeptUITests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		A5CE00000000000000000031 /* Frameworks */ = {
@@ -160,136 +161,6 @@
 			path = Config;
 			sourceTree = "<group>";
 		};
-		A5CE00000000000000000011 /* AsKept */ = {
-			isa = PBXGroup;
-			children = (
-				A5CE00000000000000000137 /* Info.plist */,
-				A5CE00000000000000000138 /* AsKept.entitlements */,
-				A5CE00000000000000000135 /* PrivacyInfo.xcprivacy */,
-				A5CE00000000000000000136 /* Localizable.xcstrings */,
-				A5CE00000000000000000101 /* AsKeptApp.swift */,
-				A5CE00000000000000000102 /* AppEnvironment.swift */,
-				A5CE00000000000000000103 /* SystemClock.swift */,
-				A5CE00000000000000000104 /* IdentifierSource.swift */,
-				A5CE00000000000000000120 /* Design */,
-				A5CE00000000000000000121 /* Features */,
-				A5CE00000000000000000127 /* Navigation */,
-			);
-			path = AsKept;
-			sourceTree = "<group>";
-		};
-		A5CE00000000000000000120 /* Design */ = {
-			isa = PBXGroup;
-			children = (
-				A5CE00000000000000000105 /* Phrasing.swift */,
-			);
-			path = Design;
-			sourceTree = "<group>";
-		};
-		A5CE00000000000000000121 /* Features */ = {
-			isa = PBXGroup;
-			children = (
-				A5CE00000000000000000126 /* Components */,
-				A5CE00000000000000000133 /* Maintenance */,
-				A5CE00000000000000000122 /* Library */,
-				A5CE00000000000000000124 /* Now */,
-				A5CE00000000000000000123 /* Property */,
-				A5CE00000000000000000130 /* Timeline */,
-				A5CE00000000000000000125 /* Settings */,
-			);
-			path = Features;
-			sourceTree = "<group>";
-		};
-		A5CE00000000000000000122 /* Library */ = {
-			isa = PBXGroup;
-			children = (
-				A5CE00000000000000000134 /* ExportCopy.swift */,
-				A5CE00000000000000000139 /* RestoreCopy.swift */,
-				A5CE00000000000000000108 /* FirstLaunchView.swift */,
-				A5CE00000000000000000107 /* LibraryScreenModel.swift */,
-				A5CE00000000000000000106 /* PropertyDraft.swift */,
-			);
-			path = Library;
-			sourceTree = "<group>";
-		};
-		A5CE00000000000000000123 /* Property */ = {
-			isa = PBXGroup;
-			children = (
-				A5CE00000000000000000109 /* ComponentDraft.swift */,
-				A5CE00000000000000000111 /* PropertyBrowser.swift */,
-				A5CE00000000000000000110 /* PropertyScreenModel.swift */,
-			);
-			path = Property;
-			sourceTree = "<group>";
-		};
-		A5CE00000000000000000130 /* Timeline */ = {
-			isa = PBXGroup;
-			children = (
-				A5CE00000000000000000128 /* EventDraft.swift */,
-				A5CE00000000000000000129 /* TimelineView.swift */,
-			);
-			path = Timeline;
-			sourceTree = "<group>";
-		};
-		A5CE00000000000000000124 /* Now */ = {
-			isa = PBXGroup;
-			children = (
-				A5CE00000000000000000112 /* NowView.swift */,
-			);
-			path = Now;
-			sourceTree = "<group>";
-		};
-		A5CE00000000000000000125 /* Settings */ = {
-			isa = PBXGroup;
-			children = (
-				A5CE00000000000000000113 /* SettingsView.swift */,
-			);
-			path = Settings;
-			sourceTree = "<group>";
-		};
-		A5CE00000000000000000133 /* Maintenance */ = {
-			isa = PBXGroup;
-			children = (
-				A5CE00000000000000000131 /* Maintenance.swift */,
-				A5CE00000000000000000132 /* MaintenanceViews.swift */,
-				A5CE00000000000000000140 /* ReminderScheduler.swift */,
-			);
-			path = Maintenance;
-			sourceTree = "<group>";
-		};
-		A5CE00000000000000000126 /* Components */ = {
-			isa = PBXGroup;
-			children = (
-				A5CE00000000000000000114 /* ComponentViews.swift */,
-			);
-			path = Components;
-			sourceTree = "<group>";
-		};
-		A5CE00000000000000000127 /* Navigation */ = {
-			isa = PBXGroup;
-			children = (
-				A5CE00000000000000000115 /* RootView.swift */,
-				A5CE00000000000000000116 /* Shells.swift */,
-			);
-			path = Navigation;
-			sourceTree = "<group>";
-		};
-		A5CE00000000000000000012 /* AsKeptTests */ = {
-			isa = PBXGroup;
-			children = (
-				A5CE00000000000000000117 /* StructureTests.swift */,
-			);
-			path = AsKeptTests;
-			sourceTree = "<group>";
-		};
-		A5CE00000000000000000013 /* AsKeptUITests */ = {
-			isa = PBXGroup;
-			children = (
-				A5CE00000000000000000118 /* SmokeTests.swift */,
-			);
-			path = AsKeptUITests;
-			sourceTree = "<group>";
-		};
 /* End PBXGroup section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -297,29 +168,29 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A5CE00000000000000000201 /* AsKeptApp.swift in Sources */,
-				A5CE00000000000000000202 /* AppEnvironment.swift in Sources */,
-				A5CE00000000000000000203 /* SystemClock.swift in Sources */,
-				A5CE00000000000000000204 /* IdentifierSource.swift in Sources */,
-				A5CE00000000000000000205 /* Phrasing.swift in Sources */,
-				A5CE00000000000000000206 /* PropertyDraft.swift in Sources */,
-				A5CE00000000000000000207 /* LibraryScreenModel.swift in Sources */,
-				A5CE00000000000000000208 /* FirstLaunchView.swift in Sources */,
-				A5CE00000000000000000209 /* ComponentDraft.swift in Sources */,
-				A5CE00000000000000000210 /* PropertyScreenModel.swift in Sources */,
-				A5CE00000000000000000211 /* PropertyBrowser.swift in Sources */,
-				A5CE00000000000000000212 /* NowView.swift in Sources */,
-				A5CE00000000000000000213 /* SettingsView.swift in Sources */,
-				A5CE00000000000000000214 /* ComponentViews.swift in Sources */,
-				A5CE00000000000000000215 /* RootView.swift in Sources */,
-				A5CE00000000000000000216 /* Shells.swift in Sources */,
-				A5CE00000000000000000219 /* EventDraft.swift in Sources */,
-				A5CE00000000000000000220 /* TimelineView.swift in Sources */,
-				A5CE00000000000000000221 /* Maintenance.swift in Sources */,
-				A5CE00000000000000000222 /* MaintenanceViews.swift in Sources */,
-				A5CE00000000000000000227 /* ReminderScheduler.swift in Sources */,
-				A5CE00000000000000000223 /* ExportCopy.swift in Sources */,
-				A5CE00000000000000000226 /* RestoreCopy.swift in Sources */,
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -327,7 +198,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A5CE00000000000000000217 /* StructureTests.swift in Sources */,
+
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -335,7 +206,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A5CE00000000000000000218 /* SmokeTests.swift in Sources */,
+
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -346,8 +217,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A5CE00000000000000000224 /* PrivacyInfo.xcprivacy in Resources */,
-				A5CE00000000000000000225 /* Localizable.xcstrings in Resources */,
+
+
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -366,6 +237,7 @@
 			);
 			dependencies = (
 			);
+			fileSystemSynchronizedGroups = (A5CE00000000000000000011 /* AsKept */,);
 			name = AsKept;
 			packageProductDependencies = (
 				A5CE00000000000000000041 /* AsKeptCore */,
@@ -389,6 +261,7 @@
 			dependencies = (
 				A5CE00000000000000000051 /* PBXTargetDependency */,
 			);
+			fileSystemSynchronizedGroups = (A5CE00000000000000000012 /* AsKeptTests */,);
 			name = AsKeptTests;
 			packageProductDependencies = (
 				A5CE00000000000000000044 /* AsKeptCore */,
@@ -412,6 +285,7 @@
 			dependencies = (
 				A5CE00000000000000000053 /* PBXTargetDependency */,
 			);
+			fileSystemSynchronizedGroups = (A5CE00000000000000000013 /* AsKeptUITests */,);
 			name = AsKeptUITests;
 			packageProductDependencies = (
 			);
@@ -515,14 +389,13 @@
 		A5CE00000000000000000073 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_IDENTITY = "-";
-				CODE_SIGN_STYLE = Manual;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = AsKept/AsKept.entitlements;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AsKept/Info.plist;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = AsKept;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -545,13 +418,12 @@
 		A5CE00000000000000000074 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_IDENTITY = "-";
-				CODE_SIGN_STYLE = Manual;
 				CURRENT_PROJECT_VERSION = 1;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = AsKept/AsKept.entitlements;
-				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AsKept/Info.plist;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = AsKept;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

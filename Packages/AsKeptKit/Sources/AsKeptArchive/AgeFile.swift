@@ -242,6 +242,11 @@ public enum AgeFile {
         let input = try openInput(source)
         defer { try? input.close() }
         let workspace = try ArchiveWorkspace(near: destination, prefix: ".age-")
+        let size = try input.seekToEnd()
+        try input.seek(toOffset: 0)
+        // Also covers an encrypted output, which adds a small header and a tag per chunk.
+        let overhead = 256 + (size / UInt64(chunkSize) + 1) * UInt64(tagSize)
+        try ArchiveWorkspace.requireSpace(for: [size, overhead], at: workspace.url)
         let temporary = workspace.url.appendingPathComponent("output")
         try Data().write(to: temporary, options: .withoutOverwriting)
         let output = try FileHandle(forWritingTo: temporary)

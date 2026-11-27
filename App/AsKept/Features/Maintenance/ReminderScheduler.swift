@@ -1,19 +1,22 @@
 import AsKeptCore
 import AsKeptStore
 import Foundation
+import Observation
 import UserNotifications
 
 @MainActor
 protocol ReminderCenter {
     func pendingIdentifiers() async -> [String]
     func remove(_ identifiers: [String])
-    func requestPermission() async -> Bool
-    func add(_ request: ReminderRequest, timeZone: String) async
+    func requestPermission() async throws -> Bool
+    func add(_ request: ReminderRequest, timeZone: String) async throws
 }
 
 @MainActor
+@Observable
 final class ReminderScheduler {
     private let center: any ReminderCenter
+    private(set) var lastProblem: String?
     private var lastWork: Task<Void, Never>?
 
     init(center: any ReminderCenter = SystemReminderCenter()) {
@@ -40,7 +43,7 @@ final class ReminderScheduler {
     func refresh(library: RecordLibrary, now: Instant, enabled: Bool, hour: Int, minute: Int) async {
         await serialize {
             let center = self.center
-            let planned = await Task.detached { () -> [(PlannedNotification, String)] in
+            let planned = await Task.detached { () -> [(PlannedNotification, String, String)] in
                 guard enabled else { return [] }
                 let ids: [EntityID]
                 do { ids = try library.recordIDs() }
@@ -59,19 +62,36 @@ final class ReminderScheduler {
                         continue
                     }
                 }
+                let byRecord = Dictionary(grouping: sources, by: \.recordID)
+                let titles = byRecord.mapValues { Dictionary(uniqueKeysWithValues: $0.map { ($0.ruleID, $0.title) }) }
                 return NotificationPlan.plan(sources: sources).compactMap { item in
-                    zones[item.recordID].map { (item, $0) }
+                    guard let zone = zones[item.recordID], let title = titles[item.recordID]?[item.ruleID] else { return nil }
+                    return (item, zone, title)
                 }
             }.value
             // Clear stale AsKept reminders even for held, unreadable, and removed
             // records. Other app notification identifiers are outside this format.
             let pending = await center.pendingIdentifiers()
             center.remove(pending.filter { self.reminderRecordID(for: $0) != nil })
-            guard !planned.isEmpty, await center.requestPermission() else { return }
-            let zones = Dictionary(uniqueKeysWithValues: planned.map { ($0.0.identifier, $0.1) })
-            let requests = ReminderSync.requests(from: planned.map(\.0), enabled: enabled, hour: hour, minute: minute)
-            for request in requests {
-                if let zone = zones[request.identifier] { await center.add(request, timeZone: zone) }
+            self.lastProblem = nil
+            guard !planned.isEmpty else { return }
+            do {
+                guard try await center.requestPermission() else {
+                    self.lastProblem = String(localized: "Allow AsKept notifications in system settings to receive reminders.")
+                    return
+                }
+                let zones = Dictionary(uniqueKeysWithValues: planned.map { ($0.0.identifier, $0.1) })
+                let titles = Dictionary(uniqueKeysWithValues: planned.map { ($0.0.identifier, $0.2) })
+                let requests = ReminderSync.requests(from: planned.map(\.0), enabled: enabled,
+                                                     hour: hour, minute: minute, titles: titles)
+                for request in requests {
+                    if let zone = zones[request.identifier] {
+                        do { try await center.add(request, timeZone: zone) }
+                        catch { self.lastProblem = String(localized: "Some reminders could not be scheduled. AsKept will try again when it opens.") }
+                    }
+                }
+            } catch {
+                self.lastProblem = String(localized: "AsKept could not check notification permission.")
             }
         }
     }
@@ -95,12 +115,11 @@ struct SystemReminderCenter: ReminderCenter {
 
     func remove(_ identifiers: [String]) { center.removePendingNotificationRequests(withIdentifiers: identifiers) }
 
-    func requestPermission() async -> Bool {
-        do { return try await center.requestAuthorization(options: [.alert, .sound]) }
-        catch { return false }
+    func requestPermission() async throws -> Bool {
+        try await center.requestAuthorization(options: [.alert, .sound])
     }
 
-    func add(_ request: ReminderRequest, timeZone: String) async {
+    func add(_ request: ReminderRequest, timeZone: String) async throws {
         let content = UNMutableNotificationContent()
         content.body = request.body
         content.sound = .default
@@ -113,7 +132,6 @@ struct SystemReminderCenter: ReminderCenter {
         components.hour = request.hour
         components.minute = request.minute
         let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-        do { try await center.add(UNNotificationRequest(identifier: request.identifier, content: content, trigger: trigger)) }
-        catch { /* A foreground refresh retries scheduling. */ }
+        try await center.add(UNNotificationRequest(identifier: request.identifier, content: content, trigger: trigger))
     }
 }

@@ -1,6 +1,6 @@
 # AsKept — Implementation Plan
 
-Status: approved architecture with implementation updates. See the README for milestone progress.
+Status: approved architecture with implementation updates. See [V1 completion and validation](V1_STATUS.md) for the milestone audit and remaining release gates.
 Date: 14 November 2026.
 
 Repository at the time of writing: an Unlicense `LICENSE`, a one-line `README.md`, one commit on `main`, remote `github.com/xdzczk/askept`. Everything below is greenfield.
@@ -457,7 +457,7 @@ The database refuses to drop history silently. Ordinary lifecycle is "retire", w
 
 ### Versioning concerns
 
-- Schema version lives in GRDB's migration table and is mirrored to `PRAGMA user_version` so that other tools can read it.
+- Schema version lives in GRDB's migration table and is mirrored to `PRAGMA user_version` so that other tools can read it. Version 5 adds a local logical modification time to `record_revision`. A successful content edit commits the clock instant and a new revision in the same transaction. Reopening, checkpoints, index rebuilds and content-preserving migrations leave the logical modification time alone.
 - Migrations are append-only, written as SQL strings, and never edited after release.
 - The app takes a copy of the database (`VACUUM INTO`) before applying any migration and keeps the last few copies.
 - GRDB's `eraseDatabaseOnSchemaChange` is never enabled, in any build configuration.
@@ -483,7 +483,7 @@ The database refuses to drop history silently. Ordinary lifecycle is "retire", w
 2. **One rule divides events from state:** anything of the form "when did it happen" lives on an event; anything of the form "what is true now" lives on the entity.
    - A component has no `installed_on` column. Its install date is the date of its `installed` event, which can also carry the installer, the cost, and the invoice. The store allows at most one `installed` event per component.
    - A component does have a `status` column, because "retired" is a present-tense fact.
-   - The store methods that change both do so in one transaction: `addComponent` writes the component and, if a date was given, its `installed` event; `retireComponent` sets the status and writes a `removed` event; `replaceComponent` retires the old one, creates the new one, links them through `replaced_by_id`, and offers to move the maintenance rules across.
+   - The store methods that change both do so in one transaction. `addComponent` writes the component and an optional `installed` event. `retireComponent` changes the status, pauses its active rules, and writes a `removed` event. `replaceComponent` retires the old component, pauses its rules, and creates and links the replacement through `replaced_by_id`. Carried rules have independent identities and start with no work evidence.
 
 3. **Events are editable.** People add the invoice a week later and fix wrong dates. `created_at` and `updated_at` show that an edit happened; V1 keeps no edit trail.
 
@@ -868,7 +868,7 @@ A single file is deliberate. Thirty years of a house is a few megabytes of JSON,
 1. Refuse entries outside the fixed layout, including any path containing `..` or an absolute path.
 2. Enforce the sizes declared in the manifest while extracting, so a small file cannot expand without bound.
 3. Extract to `staging/`, verify every hash, validate every reference inside `record.json`, build the new database in one transaction, then publish the finished directory with an exclusive rename for a new record or an atomic directory exchange for a replacement. With an exchange the previous directory stays at the staging path until cleanup. A failed rename or exchange leaves the original location intact. The installer holds a shared advisory lock on the library directory until staging cleanup completes. Startup cleanup takes an exclusive lock without waiting and removes only physical directories with reserved names (`.import-<UUID>` and `.deleted-<UUID>`) that are at least 24 hours old. Before an exchange, the staged path holds the incoming copy. After an exchange, it holds the superseded copy. The UUID-named path holds the live record at every point.
-4. If a record with the same `record_id` already exists, ask the owner to replace it, keep both, or cancel. "Keep both" imports the file as a clone, an independent record in which every identifier is new ("Keeping both: the clone" below). The question shows when the file was exported and when the copy on this device was last changed, and says plainly when the file is the older of the two. Import never merges two copies, and no two records in a library ever share an identifier.
+4. If a record with the same `record_id` already exists, ask the owner to replace it, keep both, or cancel, according to the safety of each choice. "Keep both" imports the file as a clone, an independent record in which every identifier is new ("Keeping both: the clone" below). Show the copy's export time and the last known local edit as separate facts. Replacement verifies the same local revision again just before publication. If another write has advanced it, the current record stays in place and the app asks for a fresh decision. The local revision and modification time stay in SQLite. A portable copy starts with the latest known edit among its surviving entities. A hold lifted on the same device retains its local modification time. Import never merges two copies, and no two records in a library ever share an identifier.
 5. Decide whether the record is fully understood ("Versioning and forward compatibility" below) before building anything. A record that is not fully understood is held read-only; it is never trimmed to fit.
 
 ### Keeping both: the clone

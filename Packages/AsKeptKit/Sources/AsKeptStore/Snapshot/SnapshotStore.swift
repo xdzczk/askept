@@ -82,10 +82,31 @@ enum SnapshotReader {
 }
 
 enum SnapshotWriter {
-    static func replace(_ database: Database, with snapshot: RecordSnapshot, checkpoint: WriteCheckpoint?) throws {
+    static func initialize(
+        _ database: Database, with snapshot: RecordSnapshot, preserving modifiedAt: Instant?, checkpoint: WriteCheckpoint?
+    ) throws {
+        guard try String.fetchOne(database, sql: "SELECT id FROM property") == nil,
+              try String.fetchOne(database, sql: "SELECT logical_modified_at FROM record_revision WHERE singleton = 1") == nil
+        else { throw StoreError.recordExists }
+        try checkpoint?.checkpoint("cleared")
+        try insert(database, snapshot)
+        guard let stamp = try modifiedAt ?? Schema.lastKnownModification(database) else {
+            throw StoreError.corruptRecord("logical modification time")
+        }
+        try Schema.advanceRevision(database, modifiedAt: stamp)
+        try checkpoint?.checkpoint("inserted")
+    }
+
+    static func replace(
+        _ database: Database, with snapshot: RecordSnapshot, modifiedAt: Instant, checkpoint: WriteCheckpoint?
+    ) throws {
+        guard try String.fetchOne(database, sql: "SELECT id FROM property") == snapshot.property.id.rawValue else {
+            throw StoreError.snapshotIdentityMismatch
+        }
         try clear(database)
         try checkpoint?.checkpoint("cleared")
         try insert(database, snapshot)
+        try Schema.advanceRevision(database, modifiedAt: modifiedAt)
         try checkpoint?.checkpoint("inserted")
     }
 
@@ -234,23 +255,7 @@ enum SnapshotWriter {
                 ]
             )
         }
-        for event in snapshot.events {
-            let subject = columns(event.subject)
-            try database.execute(
-                sql: """
-                INSERT INTO event (
-                  id, kind, title, occurred_on, component_id, system_id, space_id, rule_id, contact_id,
-                  cost_minor, cost_currency, notes, origin, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                arguments: [
-                    event.id.rawValue, event.kind.rawValue, event.title, event.occurredOn.isoText,
-                    subject.component, subject.system, subject.space, event.ruleID?.rawValue,
-                    event.contactID?.rawValue, event.cost?.minorUnits, event.cost?.currencyCode,
-                    event.notes, event.origin.rawValue, event.createdAt.isoText, event.updatedAt.isoText,
-                ]
-            )
-        }
+        for event in snapshot.events { try saveEvent(database, event) }
         for warranty in snapshot.warranties {
             try database.execute(
                 sql: """
@@ -265,36 +270,64 @@ enum SnapshotWriter {
                 ]
             )
         }
-        for attachment in snapshot.attachments {
-            try database.execute(
-                sql: """
-                INSERT INTO attachment (
-                  id, sha256, byte_size, media_type, filename, title, kind, document_date, notes,
-                  origin, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                arguments: [
-                    attachment.id.rawValue, attachment.sha256, attachment.byteSize, attachment.mediaType,
-                    attachment.filename, attachment.title, attachment.kind.rawValue, attachment.documentDate?.isoText,
-                    attachment.notes, attachment.origin.rawValue, attachment.createdAt.isoText, attachment.updatedAt.isoText,
-                ]
-            )
-            for link in attachment.links {
-                let target = linkColumns(link.target)
-                try database.execute(
-                    sql: """
-                    INSERT INTO attachment_link (
-                      id, attachment_id, component_id, system_id, space_id, event_id
-                    ) VALUES (?, ?, ?, ?, ?, ?)
-                    """,
-                    arguments: [
-                        link.id.rawValue, attachment.id.rawValue, target.component, target.system,
-                        target.space, target.event,
-                    ]
-                )
-            }
-        }
+        for attachment in snapshot.attachments { try insertAttachment(database, attachment) }
         try SearchIndex.rebuild(database, from: snapshot)
+    }
+
+    static func saveEvent(_ database: Database, _ event: Event) throws {
+        let subject = columns(event.subject)
+        try database.execute(
+            sql: """
+            INSERT INTO event (
+              id, kind, title, occurred_on, component_id, system_id, space_id, rule_id, contact_id,
+              cost_minor, cost_currency, notes, origin, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                kind = excluded.kind, title = excluded.title, occurred_on = excluded.occurred_on,
+                component_id = excluded.component_id, system_id = excluded.system_id, space_id = excluded.space_id,
+                rule_id = excluded.rule_id, contact_id = excluded.contact_id, cost_minor = excluded.cost_minor,
+                cost_currency = excluded.cost_currency, notes = excluded.notes, origin = excluded.origin,
+                created_at = excluded.created_at, updated_at = excluded.updated_at
+            """,
+            arguments: [
+                event.id.rawValue, event.kind.rawValue, event.title, event.occurredOn.isoText,
+                subject.component, subject.system, subject.space, event.ruleID?.rawValue,
+                event.contactID?.rawValue, event.cost?.minorUnits, event.cost?.currencyCode,
+                event.notes, event.origin.rawValue, event.createdAt.isoText, event.updatedAt.isoText,
+            ]
+        )
+    }
+
+    static func insertAttachment(_ database: Database, _ attachment: Attachment) throws {
+        try database.execute(
+            sql: """
+            INSERT INTO attachment (
+              id, sha256, byte_size, media_type, filename, title, kind, document_date, notes,
+              origin, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            arguments: [
+                attachment.id.rawValue, attachment.sha256, attachment.byteSize, attachment.mediaType,
+                attachment.filename, attachment.title, attachment.kind.rawValue, attachment.documentDate?.isoText,
+                attachment.notes, attachment.origin.rawValue, attachment.createdAt.isoText, attachment.updatedAt.isoText,
+            ]
+        )
+        for link in attachment.links { try insertAttachmentLink(database, link, attachmentID: attachment.id) }
+    }
+
+    static func insertAttachmentLink(_ database: Database, _ link: AttachmentLink, attachmentID: EntityID) throws {
+        let target = linkColumns(link.target)
+        try database.execute(
+            sql: """
+            INSERT INTO attachment_link (
+              id, attachment_id, component_id, system_id, space_id, event_id
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            arguments: [
+                link.id.rawValue, attachmentID.rawValue, target.component, target.system,
+                target.space, target.event,
+            ]
+        )
     }
 }
 

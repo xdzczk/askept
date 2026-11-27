@@ -67,8 +67,53 @@ def object_json(raw):
     def invalid_constant(value):
         raise InvalidArchive("non-JSON numeric value " + value)
 
-    value = json.loads(raw.decode("utf-8"), parse_constant=invalid_constant)
+    def unique_members(pairs):
+        result = {}
+        for name, value in pairs:
+            require(name not in result, "duplicate JSON object member")
+            result[name] = value
+        return result
+
+    def require_unicode_scalars(value):
+        if isinstance(value, str):
+            require(re.search(r"[\ud800-\udfff]", value) is None, "unpaired Unicode surrogate")
+        elif isinstance(value, list):
+            for item in value:
+                require_unicode_scalars(item)
+        elif isinstance(value, dict):
+            for name, item in value.items():
+                require_unicode_scalars(name)
+                require_unicode_scalars(item)
+
+    depth = units = 0
+    quoted = escaped = False
+    for byte in raw:
+        if quoted:
+            if escaped:
+                escaped = False
+            elif byte == 92:
+                escaped = True
+            elif byte == 34:
+                quoted = False
+            continue
+        if byte == 34:
+            quoted = True
+            units += 1
+        elif byte in (91, 123):
+            depth += 1
+            units += 1
+        elif byte in (93, 125):
+            depth -= 1
+        elif byte in (44, 58):
+            units += 1
+        else:
+            continue
+        require(0 <= depth <= 64 and units <= 2_000_000, "JSON exceeds structural limits")
+    value = json.loads(raw.decode("utf-8"), parse_constant=invalid_constant, object_pairs_hook=unique_members)
     require(isinstance(value, dict), "expected a JSON object")
+    # The decoder joins valid surrogate pairs and leaves unpaired escapes as surrogates.
+    if b"\\ud" in raw or b"\\uD" in raw:
+        require_unicode_scalars(value)
     return value
 
 
@@ -115,6 +160,7 @@ def central_directory(handle):
             directory_end, count, size, offset = zip64_at, count64, size64, offset64
 
     require(size <= JSON_LIMIT, "invalid ZIP central directory size")
+    require(count <= 100_000, "ZIP entry count exceeds the reader limit")
     require(offset + size == directory_end and count <= size // CENTRAL_HEADER_SIZE,
             "invalid ZIP central directory bounds")
     return offset, count
@@ -227,10 +273,24 @@ def record_blobs(record, record_id):
         kind = value["type"]
         if kind != "property":
             ref(value, "id", kind)
+        return kind, value.get("id")
+
+    def acyclic(items, field):
+        edges = {row["id"]: row[field] for row in items if field in row}
+        checked = set()
+        for start in edges:
+            path = set()
+            node = start
+            while node is not None and node not in checked:
+                require(node not in path, "cyclic record hierarchy")
+                path.add(node)
+                node = edges.get(node)
+            checked.update(path)
 
     for kind in ("space", "system", "component"):
         for row in rows[kind]:
             ref(row, "parent_id", kind, optional=True)
+        acyclic(rows[kind], "parent_id")
     for component in rows["component"]:
         ref(component, "replaced_by_id", "component", optional=True)
         for kind in ("space", "system"):
@@ -239,6 +299,7 @@ def record_blobs(record, record_id):
                     and len(members) == len(set(members)), "invalid component memberships")
         for spec in component.get("specs", []):
             claim(spec)
+    acyclic(rows["component"], "replaced_by_id")
     for kind in ("rule", "event"):
         for row in rows[kind]:
             target(row, "subject", ("property", "component", "space", "system"))
@@ -254,9 +315,12 @@ def record_blobs(record, record_id):
         digest, size = attachment.get("sha256"), attachment.get("byte_size")
         require(matching(digest, HASH) and byte_count(size) and blobs.setdefault(digest, size) == size,
                 "invalid attachment size or hash")
+        targets = set()
         for link in attachment.get("links", []):
             claim(link)
-            target(link, "target", ("component", "space", "system", "event"))
+            linked = target(link, "target", ("component", "space", "system", "event"))
+            require(linked not in targets, "duplicate attachment link")
+            targets.add(linked)
     return blobs
 
 
@@ -302,12 +366,21 @@ def validate(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive")
+    parser.add_argument("--fingerprint", action="store_true", help="print the verified snapshot and blob digests")
     args = parser.parse_args()
     try:
-        _, record = validate(args.archive)
+        manifest, record = validate(args.archive)
     except (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile) as error:
         print(error, file=sys.stderr)
         return 1
+    if args.fingerprint:
+        fingerprint = {
+            "record_id": manifest["record_id"],
+            "record_sha256": manifest["record"]["sha256"],
+            "blobs": sorted(manifest["blobs"], key=lambda blob: blob["sha256"]),
+        }
+        print(json.dumps(fingerprint, indent=2, sort_keys=True))
+        return 0
     unknown = sorted(set(record) - {"property", *COLLECTIONS.values()})
     if unknown:
         print("unknown members: " + ", ".join(unknown))

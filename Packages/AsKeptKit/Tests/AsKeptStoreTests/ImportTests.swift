@@ -107,10 +107,10 @@ func linkedPathsCannotBeOpenedReplacedOrDeletedAsLocalRecords(linkDirectory: Boo
     try files.createSymbolicLink(at: link, withDestinationURL: target)
     let before = try contents(of: source.directory)
 
-    #expect(try library.summary(property.id) == nil)
-    #expect(throws: StoreError.notFound) { try library.open(property.id) }
-    #expect(throws: StoreError.notFound) { try library.delete(property.id) }
-    #expect(throws: StoreError.notFound) {
+    #expect(try library.summary(property.id)?.issue == .invalidLocation)
+    #expect(throws: StoreError.unavailable(.invalidLocation)) { try library.open(property.id) }
+    #expect(throws: StoreError.unavailable(.invalidLocation)) { try library.delete(property.id) }
+    #expect(throws: StoreError.recordChanged) {
         try library.install(RecordSnapshot(property: property), destination: .replace(summary)) { _ in }
     }
     #expect(try files.destinationOfSymbolicLink(atPath: link.path) == target.path)

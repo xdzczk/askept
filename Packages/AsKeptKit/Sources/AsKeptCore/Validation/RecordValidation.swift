@@ -204,14 +204,16 @@ extension RecordSnapshot {
 }
 
 private func checkCycles(orderedIDs: [EntityID], parent: [EntityID: EntityID]) throws {
-    for start in orderedIDs {
+    var checked = Set<EntityID>()
+    for start in orderedIDs where !checked.contains(start) {
         var seen = Set<EntityID>()
         var current: EntityID? = start
-        while let node = current {
+        while let node = current, !checked.contains(node) {
             guard seen.insert(node).inserted else {
                 throw RecordValidationError(code: .cycle(start))
             }
             current = parent[node]
         }
+        checked.formUnion(seen)
     }
 }

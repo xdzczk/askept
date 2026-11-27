@@ -39,7 +39,7 @@ import Testing
     let journal = try store.queue.read { database in
         try String.fetchOne(database, sql: "PRAGMA journal_mode")
     }
-    #expect(version == 2)
+    #expect(version == Schema.currentVersion)
     #expect(Schema.applicationID == 0x41734B70)
     #expect(application == Schema.applicationID)
     #expect(journal == "wal")
@@ -50,7 +50,7 @@ import Testing
     let library = try TestLibrary.make("schema-newer")
     let store = try library.create(sampleProperty(&ids))
     try store.queue.inDatabase { database in
-        try database.execute(sql: "PRAGMA user_version = 3")
+        try database.execute(sql: "PRAGMA user_version = \(Schema.currentVersion + 1)")
         try database.execute(sql: "PRAGMA wal_checkpoint(TRUNCATE)")
     }
     let file = store.directory.appendingPathComponent("record.sqlite")
@@ -59,7 +59,7 @@ import Testing
         _ = try RecordStore(directory: store.directory)
         Issue.record("A newer schema was opened")
     } catch let error as StoreError {
-        #expect(error == .newerSchema(found: 3, supported: 2))
+        #expect(error == .newerSchema(found: Schema.currentVersion + 1, supported: Schema.currentVersion))
     }
     let after = try Data(contentsOf: file)
     #expect(after == before)
@@ -93,12 +93,12 @@ import Testing
         #expect(error is DatabaseError)
     }
 
-    let backup = copy.appendingPathComponent("backups/record-before-v3.sqlite")
+    let backup = copy.appendingPathComponent("backups/record-before-v\(Schema.currentVersion + 1).sqlite")
     #expect(FileManager.default.fileExists(atPath: backup.path))
     let reopened = try RecordStore(directory: copy)
     let after = try reopened.snapshot()
     #expect(after.events == before.events)
-    #expect(try reopened.queue.read(DatabaseOpener.userVersion) == 2)
+    #expect(try reopened.queue.read(DatabaseOpener.userVersion) == Schema.currentVersion)
     let backupStore = try DatabaseQueue(path: backup.path)
     let savedEvents = try backupStore.read { database in
         try Int.fetchOne(database, sql: "SELECT COUNT(*) FROM event")
@@ -135,7 +135,8 @@ private func masterObjects(_ database: Database) throws -> Set<MasterObject> {
     var objects: Set<MasterObject> = []
     for row in rows {
         let name: String = row["name"]
-        if name == "grdb_migrations" || name.hasPrefix("sqlite_autoindex_grdb_migrations") || name.hasPrefix("search_index") {
+        if name == "grdb_migrations" || name == "record_revision"
+            || name.hasPrefix("sqlite_autoindex_grdb_migrations") || name.hasPrefix("search_index") {
             continue
         }
         let sql: String? = row["sql"]

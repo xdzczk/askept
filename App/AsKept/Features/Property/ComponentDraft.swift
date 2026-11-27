@@ -17,6 +17,8 @@ struct ComponentDraft: Equatable, Sendable {
     var spaceIDs: [EntityID] = []
     var systemIDs: [EntityID] = []
     var specs: [SpecDraft] = []
+    var installation = PartialDateDraft()
+    var carryRules = false
 
     static func from(_ component: Component) -> ComponentDraft {
         ComponentDraft(
@@ -30,26 +32,6 @@ struct ComponentDraft: Equatable, Sendable {
             spaceIDs: component.spaceIDs,
             systemIDs: component.systemIDs,
             specs: component.specs.map { SpecDraft(id: $0.id, label: $0.label, value: $0.value) }
-        )
-    }
-}
-
-struct ContactDraft: Equatable, Sendable {
-    var name = ""
-    var organization = ""
-    var role = ""
-    var phone = ""
-    var email = ""
-    var notes = ""
-
-    static func from(_ contact: Contact) -> ContactDraft {
-        ContactDraft(
-            name: contact.name,
-            organization: contact.organization ?? "",
-            role: contact.role ?? "",
-            phone: contact.phone ?? "",
-            email: contact.email ?? "",
-            notes: contact.notes ?? ""
         )
     }
 }

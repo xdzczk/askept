@@ -35,7 +35,11 @@ public enum BlobStore {
     }
 
     public static func ingest(recordDirectory: URL, source: URL, now: Instant) throws -> StoredBlob {
-        try ingest(recordDirectory: recordDirectory, now: now) { temporary in
+        guard source.isFileURL,
+              try source.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+            throw StoreError.corruptRecord("The attachment source is not a regular file.")
+        }
+        return try ingest(recordDirectory: recordDirectory, now: now) { temporary in
             try Data().write(to: temporary, options: .withoutOverwriting)
             let output = try FileHandle(forWritingTo: temporary)
             defer { output.closeFile() }
@@ -65,7 +69,11 @@ public enum BlobStore {
         return blob
     }
 
-    private static func digest(_ source: URL, consume: (Data) throws -> Void = { _ in }) throws -> StoredBlob {
+    static func digest(_ source: URL, consume: (Data) throws -> Void = { _ in }) throws -> StoredBlob {
+        let values = try source.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard source.isFileURL, values.isRegularFile == true, values.isSymbolicLink == false else {
+            throw StoreError.corruptRecord("A stored document is not a regular file.")
+        }
         let input = try FileHandle(forReadingFrom: source)
         defer { input.closeFile() }
         var hash = SHA256()
@@ -79,6 +87,7 @@ public enum BlobStore {
     }
 
     public static func read(recordDirectory: URL, sha256: String) throws -> Data {
+        guard isDigest(sha256) else { throw StoreError.corruptRecord("Invalid document hash.") }
         let url = location(recordDirectory: recordDirectory, sha256: sha256)
         guard FileManager.default.fileExists(atPath: url.path) else { throw StoreError.notFound }
         return try Data(contentsOf: url)
@@ -93,37 +102,53 @@ public enum BlobStore {
     ) throws -> [String] {
         let root = recordDirectory.appendingPathComponent("blobs", isDirectory: true)
         guard FileManager.default.fileExists(atPath: root.path) else { return [] }
-        let files = try FileManager.default.subpathsOfDirectory(atPath: root.path)
+        let files = FileManager.default
+        let hashed = root.appendingPathComponent("sha256", isDirectory: true)
+        guard try isPhysicalDirectory(root), files.fileExists(atPath: hashed.path),
+              try isPhysicalDirectory(hashed) else { return [] }
         var removed: [String] = []
-        for relative in files {
-            let url = root.appendingPathComponent(relative)
-            var isDirectory: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue == false else {
-                continue
+        for bucket in try files.contentsOfDirectory(at: hashed, includingPropertiesForKeys: nil) {
+            guard bucket.lastPathComponent.utf8.count == 2, try isPhysicalDirectory(bucket) else { continue }
+            for url in try files.contentsOfDirectory(at: bucket, includingPropertiesForKeys: nil) {
+                let name = url.lastPathComponent
+                guard isDigest(name), name.hasPrefix(bucket.lastPathComponent), !referenced.contains(name) else { continue }
+                let attributes = try files.attributesOfItem(atPath: url.path)
+                guard attributes[.type] as? FileAttributeType == .typeRegular,
+                      let modified = attributes[.modificationDate] as? Date else { continue }
+                let cutoff = Date(timeIntervalSince1970: Double(now.millisecondsSinceUnixEpoch) / 1000
+                                  - Double(graceDays) * 86_400)
+                guard modified < cutoff else { continue }
+                try files.removeItem(at: url)
+                removed.append(name)
             }
-            let name = url.lastPathComponent
-            if referenced.contains(name) { continue }
-            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-            let modified = attributes[.modificationDate] as? Date ?? Date(timeIntervalSince1970: 0)
-            let ageMilliseconds = now.millisecondsSinceUnixEpoch - Int64(modified.timeIntervalSince1970 * 1000)
-            let grace = Int64(graceDays) * 86_400_000
-            guard ageMilliseconds > grace else { continue }
-            try FileManager.default.removeItem(at: url)
-            removed.append(name)
         }
         return removed.sorted()
     }
 
     public static func damagedTitles(recordDirectory: URL, attachments: [Attachment]) -> [String] {
+        var measurements: [String: StoredBlob] = [:]
+        var missing: Set<String> = []
         var titles: [String] = []
         for attachment in attachments {
-            let url = location(recordDirectory: recordDirectory, sha256: attachment.sha256)
-            guard let blob = try? digest(url), blob.sha256 == attachment.sha256, blob.byteSize == attachment.byteSize else {
-                titles.append(attachment.title ?? attachment.filename)
-                continue
+            let hash = attachment.sha256
+            if isDigest(hash), measurements[hash] == nil && !missing.contains(hash) {
+                let url = location(recordDirectory: recordDirectory, sha256: hash)
+                do { measurements[hash] = try digest(url) }
+                catch { missing.insert(hash) }
             }
+            if let blob = measurements[hash], blob.sha256 == hash, blob.byteSize == attachment.byteSize { continue }
+            titles.append(attachment.title ?? attachment.filename)
         }
         return titles
+    }
+
+    private static func isDigest(_ text: String) -> Bool {
+        text.utf8.count == 64 && text.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+    }
+
+    private static func isPhysicalDirectory(_ url: URL) throws -> Bool {
+        let values = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        return values.isDirectory == true && values.isSymbolicLink == false
     }
 
     private static func stamp(_ url: URL, now: Instant) throws {

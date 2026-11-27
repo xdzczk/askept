@@ -33,13 +33,22 @@ before its locator. The reference readers reject ambiguous end records.
 Writers should place metadata entries in the order shown and then blobs in
 ascending hash order. Readers identify entries by exact path after checking the
 position of `mimetype`. The reference reader limits each JSON member and the ZIP
-central directory to 64 MiB and the README to 1 MiB. Blob sizes are independent
-of these limits, and readers can verify and extract them in chunks. A reader
-must refuse a file it cannot process within its resource limits.
+central directory to 64 MiB, the README to 1 MiB, and the directory to 100,000
+entries. Before parsing JSON, the reference implementations bound nesting to 64
+levels and count up to two million openings, separators, and quoted strings.
+These are reference implementation limits. Blob sizes are independent of them.
+The Swift app checks available space before copying an input, extracting blobs,
+and staging a record or export. Large copies can require room for several
+simultaneous stages. Short writes and a volume filling during an operation can
+still cause it to fail. A reader must refuse a file it cannot process within its
+resource limits.
 
 ## Manifest
 
 The [manifest schema](schemas/manifest.schema.json) defines the JSON types. JSON documents use UTF-8 without a byte-order mark.
+Names and values in JSON strings must be Unicode scalar sequences. A UTF-16 surrogate escape requires a valid pair.
+An object must not contain duplicate member names. Compare scalar sequences after decoding JSON escapes, without normalizing them.
+This applies to both documents, including nested objects and unknown extensions. Separate objects may use the same name.
 These fields are required.
 
 | Field | Meaning |

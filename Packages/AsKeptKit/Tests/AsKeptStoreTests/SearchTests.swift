@@ -45,3 +45,52 @@ import Testing
     #expect(try store.search("pinki").contains { $0.title == "Brīvības nams" })
     #expect(try store.garbageCollect(now: fixedNow()) == [])
 }
+
+@Test func eachSearchableDemoFieldFindsItsOwnRecord() throws {
+    let opened = try openDemo(named: "all-search-fields")
+    let snapshot = try opened.store.snapshot()
+    func check(_ values: [String?], id: EntityID, kind: String) throws {
+        for value in values.compactMap({ $0 }) where SearchIndex.matchExpression(value) != nil {
+            let hits = try opened.store.search(value)
+            #expect(hits.contains { $0.kind == kind && $0.id == id && !$0.title.isEmpty },
+                    "Could not find \(kind) by \(value)")
+        }
+    }
+    let property = snapshot.property
+    try check([property.name, property.address, property.notes], id: property.id, kind: "property")
+    for space in snapshot.spaces {
+        try check([space.name, space.notes], id: space.id, kind: "space")
+    }
+    for system in snapshot.systems {
+        try check([system.name, system.notes], id: system.id, kind: "system")
+    }
+    for component in snapshot.components {
+        try check([component.name, component.manufacturer, component.model, component.serialNumber, component.notes]
+                  + component.specs.flatMap { [$0.label, $0.value] }, id: component.id, kind: "component")
+    }
+    for contact in snapshot.contacts {
+        try check([contact.name, contact.organization, contact.role, contact.phone, contact.email,
+                   contact.website, contact.address, contact.notes], id: contact.id, kind: "contact")
+    }
+    for event in snapshot.events {
+        try check([event.title, event.notes], id: event.id, kind: "event")
+    }
+    for attachment in snapshot.attachments {
+        try check([attachment.title, attachment.filename, attachment.notes], id: attachment.id, kind: "attachment")
+    }
+}
+
+@Test func searchIncludesAddressWebsiteAndUntitledFiles() throws {
+    let opened = try openDemo(named: "search-contact-fields")
+    let snapshot = try opened.store.snapshot()
+    var contact = try #require(snapshot.contacts.first)
+    contact.address = "19 Timber Way"
+    contact.website = "https://redcedar.example.test"
+    try opened.store.updateContact(contact)
+    #expect(try opened.store.search("timber").contains { $0.id == contact.id })
+    #expect(try opened.store.search("redced").contains { $0.id == contact.id })
+    var file = try #require(snapshot.attachments.first)
+    file.title = nil
+    try opened.store.updateAttachment(file)
+    #expect(try opened.store.search(file.filename).contains { $0.id == file.id && $0.title == file.filename })
+}

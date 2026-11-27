@@ -5,7 +5,7 @@ import unittest
 import zipfile
 from unittest.mock import patch
 
-from validate_askept import InvalidArchive, JSON_LIMIT, validate
+from validate_askept import InvalidArchive, JSON_LIMIT, object_json, validate
 
 
 GOLDEN = pathlib.Path(__file__).resolve().parents[1] / "examples" / "demo-townhouse.askept"
@@ -68,6 +68,23 @@ class CentralDirectoryTests(unittest.TestCase):
         data = self.zip64()
         struct.pack_into("<Q", data, len(data) - EOCD_SIZE - 20 + 8, 1)
         self.reject_before_zipfile(data, "locator offset")
+
+    def test_entry_count_is_bounded_before_zipfile(self):
+        data = self.zip64()
+        struct.pack_into("<QQ", data, len(data) - EOCD_SIZE - 20 - 56 + 24, 100001, 100001)
+        self.reject_before_zipfile(data, "entry count")
+
+    def test_json_structural_limits(self):
+        for payload in (b"[" * 65 + b"0" + b"]" * 65, b"[" + b"0," * 2_000_000 + b"0]"):
+            with self.assertRaisesRegex(InvalidArchive, "structural limits"):
+                object_json(payload)
+        self.assertEqual(object_json(br'{"x":"[[[{}\"]]]]"}'), {"x": '[[[{}"]]]]'})
+
+    def test_json_strings_require_unicode_scalars(self):
+        for payload in (br'{"\ud800": 1}', br'{"future": [{"name": "\uDC00"}]}'):
+            with self.assertRaisesRegex(InvalidArchive, "unpaired Unicode surrogate"):
+                object_json(payload)
+        self.assertEqual(object_json(br'{"\ud83d\ude00": "\\ud800"}'), {"😀": r"\ud800"})
 
     def test_multidisk(self):
         data = bytearray(self.golden)

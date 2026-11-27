@@ -66,6 +66,34 @@ import Testing
     #expect(FileManager.default.fileExists(atPath: BlobStore.location(recordDirectory: store.directory, sha256: stored.sha256).path))
 }
 
+@Test func corruptExistingBlobsArePreservedAndLinkedBucketsAreNeverCollected() throws {
+    let library = try TestLibrary.make("blob-integrity")
+    var ids = SequentialIDGenerator(start: 500)
+    let store = try library.create(sampleProperty(&ids))
+    let bytes = Data("original copy".utf8)
+    let old = try #require(Instant(isoText: "2020-01-01T00:00:00.000Z"))
+    let blob = try BlobStore.ingest(recordDirectory: store.directory, bytes: bytes, now: old)
+    let owned = BlobStore.location(recordDirectory: store.directory, sha256: blob.sha256)
+    let damaged = Data("damaged original".utf8)
+    try damaged.write(to: owned)
+    #expect(throws: StoreError.self) {
+        try BlobStore.ingest(recordDirectory: store.directory, bytes: bytes, now: fixedNow())
+    }
+    #expect(try Data(contentsOf: owned) == damaged)
+
+    let files = FileManager.default
+    let external = library.root.appendingPathComponent("outside-blobs")
+    try files.createDirectory(at: external, withIntermediateDirectories: false)
+    let bucket = owned.deletingLastPathComponent()
+    let outsideBlob = external.appendingPathComponent(blob.sha256)
+    try files.moveItem(at: owned, to: outsideBlob)
+    try files.setAttributes([.modificationDate: Date(timeIntervalSince1970: 0)], ofItemAtPath: outsideBlob.path)
+    try files.removeItem(at: bucket)
+    try files.createSymbolicLink(at: bucket, withDestinationURL: external)
+    #expect(try store.garbageCollect(now: fixedNow()).isEmpty)
+    #expect(try Data(contentsOf: outsideBlob) == damaged)
+}
+
 private func sampleAttachment(_ ids: inout SequentialIDGenerator, title: String, now: Instant) -> AsKeptCore.Attachment {
     AsKeptCore.Attachment(
         id: ids.next(),

@@ -1,0 +1,21 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "CFBundleTypeName" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "AsKept record" } }
+      }
+    },
+    "NSCameraUsageDescription" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AsKept uses the camera to add photos to your property record."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
