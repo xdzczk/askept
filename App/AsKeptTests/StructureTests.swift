@@ -283,6 +283,83 @@ private func temporaryRoot(_ name: String) throws -> URL {
 }
 
 @MainActor
+@Test func anInterveningWriteRefreshesTheCollisionAndRequiresAnotherChoice() async throws {
+    let root = try temporaryRoot("restore-revision")
+    let environment = try restoreEnvironment(root: root, center: RecordingReminderCenter())
+    let model = LibraryScreenModel(environment: environment)
+    let id = try await model.loadSample()
+    let store = try environment.library.open(id)
+    var incoming = DemoProperty.make()
+    incoming.property.name = "Earlier copy"
+    let copy = try demoCopy(incoming, folder: root)
+    await model.beginRestore(copy)
+    var local = try store.snapshot().property
+    local.name = "Intervening edit"
+    try store.updateProperty(local)
+    await model.resolveRestore(.replace)
+    guard case .collision(let refreshed) = model.restoreStep else {
+        Issue.record("Expected to review the changed local property again")
+        return
+    }
+    #expect(refreshed.local.name == local.name)
+    #expect(model.restoreError != nil)
+    #expect(try store.snapshot().property == local)
+    await model.resolveRestore(.cancel)
+    #expect(try store.snapshot().property == local)
+}
+
+@MainActor
+@Test func anOpenPropertyViewStopsShowingTheRetiredRecordAfterReplacement() async throws {
+    let root = try temporaryRoot("retired-window")
+    let environment = try restoreEnvironment(root: root, center: RecordingReminderCenter())
+    let library = LibraryScreenModel(environment: environment)
+    let id = try await library.loadSample()
+    let store = try environment.library.open(id)
+    let property = PropertyScreenModel(store: store, identifiers: environment.identifiers, clock: environment.clock)
+    await property.load()
+    defer { property.stop() }
+    #expect(property.snapshot?.property.id == id)
+
+    var snapshot = DemoProperty.make()
+    snapshot.property.name = "New local copy"
+    let copy = try demoCopy(snapshot, folder: root)
+    await library.beginRestore(copy)
+    await library.resolveRestore(.replace)
+
+    for _ in 0..<100 where property.errorMessage == nil {
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(property.snapshot == nil)
+    #expect(property.errorMessage == Phrasing.message(for: StoreError.recordChanged))
+    #expect(try environment.library.open(id).snapshot().property.name == "New local copy")
+}
+
+@MainActor
+@Test func aDamagedPropertyRemainsInTheListWhileAHealthyPropertyOpens() async throws {
+    let root = try temporaryRoot("library-unavailable")
+    let environment = try restoreEnvironment(root: root, center: RecordingReminderCenter())
+    let model = LibraryScreenModel(environment: environment)
+    let healthy = try await model.loadSample()
+    let damaged = environment.identifiers.next()
+    let folder = root.appendingPathComponent(damaged.rawValue)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    let database = folder.appendingPathComponent("record.sqlite")
+    let bytes = Data("missing SQLite header".utf8)
+    try bytes.write(to: database)
+    await model.start()
+    #expect(model.libraryReadError == nil)
+    #expect(model.selectedID == healthy)
+    #expect(model.records.first { $0.id == damaged }?.issue == .unreadable)
+    #expect(try await model.openSelected()?.snapshot().property.id == healthy)
+    model.selectedID = damaged
+    #expect(try await model.openSelected() == nil)
+    await model.retryAccess()
+    #expect(try Data(contentsOf: database) == bytes)
+    #expect(model.libraryReadError == nil)
+    #expect(model.selectedRecord?.mode == .unavailable(.unreadable))
+}
+
+@MainActor
 @Test func replacingWithAHeldArchiveRemovesOnlyItsOwnReminders() async throws {
     let root = try temporaryRoot("restore-held")
     let center = RecordingReminderCenter()
@@ -442,7 +519,7 @@ func reminderRefreshIsolatesEachProperty(secondMode: String) async throws {
             let original = fixture.root.appendingPathComponent(first.property.id.rawValue)
                 .appendingPathComponent("record.sqlite")
             try FileManager.default.copyItem(at: original, to: database)
-            #expect(throws: StoreError.self) { try library.summary(second.property.id) }
+            #expect(try library.summary(second.property.id)?.issue == .identityMismatch)
         } else {
             try Data(repeating: 42, count: 512).write(to: database)
         }

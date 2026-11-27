@@ -36,8 +36,13 @@ final class PropertyScreenModel {
                 for try await next in store.snapshots() {
                     snapshot = next
                 }
-                if !Task.isCancelled { snapshot = nil }
+                if !Task.isCancelled {
+                    snapshot = nil
+                    errorMessage = Phrasing.message(for: StoreError.recordChanged)
+                }
             } catch {
+                guard !Task.isCancelled else { return }
+                snapshot = nil
                 errorMessage = Phrasing.message(for: error)
             }
         }

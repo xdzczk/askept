@@ -27,9 +27,7 @@ struct PropertyBrowser: View {
             Section {
                 if showsSwitcher && library.records.count > 1 {
                     Picker("Property", selection: Bindable(library).selectedID) {
-                        ForEach(library.records) { record in
-                            Text(record.name).tag(Optional(record.id))
-                        }
+                        RecordPickerOptions(records: library.records)
                     }
                     .accessibilityIdentifier("propertySwitcher")
                 }

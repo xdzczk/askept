@@ -26,13 +26,23 @@ struct RestoreCollision {
 
     var isOlder: Bool { incoming.exportedAt < local.updatedAt }
     var canKeepBoth: Bool { incoming.fullyUnderstood }
-    var canReplace: Bool { local.mode != .newerDatabaseSchema }
+    var canReplace: Bool { local.canOpen }
 }
 
 struct RestoreCopySheet: View {
     let library: LibraryScreenModel
 
     var body: some View {
+        restoreForm
+            .safeAreaInset(edge: .bottom) {
+                if library.restoring {
+                    ProgressView("Opening the copy").padding(8)
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var restoreForm: some View {
         switch library.restoreStep {
         case .passphrase:
             PassphraseEntry(
@@ -47,8 +57,13 @@ struct RestoreCopySheet: View {
         case .collision(let collision):
             NavigationStack {
                 Form {
+                    if let message = library.restoreError {
+                        Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
+                    }
                     Text("This library already contains \(collision.local.name).")
-                    LabeledContent("Local record last changed", value: copyDate(collision.local.updatedAt))
+                    if collision.local.issue == nil {
+                        LabeledContent("Local record last changed", value: copyDate(collision.local.updatedAt))
+                    }
                     LabeledContent("Incoming copy exported", value: copyDate(collision.incoming.exportedAt))
                     if collision.isOlder {
                         Text("The incoming copy is older than the local record.")
@@ -58,7 +73,12 @@ struct RestoreCopySheet: View {
                     if !collision.canKeepBoth {
                         Text("Update AsKept to keep both. This version can only import the incoming copy as a read-only record.")
                     }
-                    if !collision.canReplace {
+                    if let issue = collision.local.issue {
+                        Text(Phrasing.message(for: StoreError.unavailable(issue)))
+                        if collision.canKeepBoth {
+                            Text("Keep Both restores a separate property and preserves the unavailable local record.")
+                        }
+                    } else if !collision.canReplace {
                         Text("The local record requires a newer version of AsKept. Update the app to replace it.")
                     }
                     if collision.canReplace {

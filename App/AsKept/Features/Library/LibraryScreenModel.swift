@@ -61,6 +61,9 @@ final class LibraryScreenModel {
         if ProcessInfo.processInfo.arguments.contains("--test-held-record") {
             await loadHeldTestRecord()
         }
+        if ProcessInfo.processInfo.arguments.contains("--test-unavailable-record") {
+            await loadUnavailableTestRecord()
+        }
         #endif
         await reload()
         isOpeningLibrary = false
@@ -89,6 +92,18 @@ final class LibraryScreenModel {
     }
 
     #if DEBUG
+    private func loadUnavailableTestRecord() async {
+        do {
+            let damaged = Self.unavailableTestID
+            let folder = environment.library.root.appendingPathComponent(damaged.rawValue)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            try Data("Test fixture: damaged database".utf8).write(to: folder.appendingPathComponent("record.sqlite"))
+            _ = try await loadSample()
+        } catch { reportRestoreError(error) }
+    }
+
+    private static let unavailableTestID = EntityID("00000000-0000-4000-8000-000000000001")!
+
     private func loadHeldTestRecord() async {
         do {
             let snapshot = DemoProperty.make()
@@ -129,10 +144,16 @@ final class LibraryScreenModel {
             if let selectedID, records.contains(where: { $0.id == selectedID }) {
                 return
             }
-            selectedID = records.first { !$0.needsNewerApp }?.id ?? records.first?.id
+            selectedID = records.first(where: \.canOpen)?.id ?? records.first?.id
         } catch {
             libraryReadError = Phrasing.message(for: error, fallback: String(localized: "AsKept could not read its local property library."))
         }
+    }
+
+    func retryAccess() async {
+        await reload()
+        selectionRevision += 1
+        await environment.refreshReminders()
     }
 
     func create(_ draft: PropertyDraft) async throws -> EntityID {
@@ -190,7 +211,7 @@ final class LibraryScreenModel {
 
     func openSelected() async throws -> RecordStore? {
         guard let selectedID else { return nil }
-        guard records.first(where: { $0.id == selectedID })?.needsNewerApp != true else {
+        guard selectedRecord?.canOpen != false else {
             return nil
         }
         let library = environment.library
@@ -209,8 +230,12 @@ final class LibraryScreenModel {
                 let copy = workspace.url.appendingPathComponent("incoming.askept")
                 let accessed = url.startAccessingSecurityScopedResource()
                 defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-                guard url.isFileURL, try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                guard url.isFileURL, values.isRegularFile == true else {
                     throw ArchiveError.unexpectedEntry
+                }
+                if let size = values.fileSize, size >= 0 {
+                    try ArchiveWorkspace.requireSpace(for: [UInt64(size)], at: workspace.url)
                 }
                 try FileManager.default.copyItem(at: url, to: copy)
                 return ImportFile(url: copy, workspace: workspace)
@@ -243,6 +268,7 @@ final class LibraryScreenModel {
             return
         }
         restoring = true
+        restoreError = nil
         defer { restoring = false }
         do {
             switch choice {
@@ -257,6 +283,21 @@ final class LibraryScreenModel {
                 try await importRecord(incoming, destination: .newRecord, clone: clone)
             case .cancel:
                 break
+            }
+        } catch StoreError.recordChanged {
+            let library = environment.library
+            do {
+                let current = try await Task.detached { try library.summary(collision.incoming.recordID) }.value
+                if let current {
+                    restoreStep = .collision(RestoreCollision(incoming: collision.incoming, local: current))
+                    restoreError = String(localized: "The local record changed. Review it before choosing Replace again.")
+                } else {
+                    restoreStep = nil
+                    reportRestoreError(StoreError.recordChanged)
+                }
+            } catch {
+                restoreStep = nil
+                reportRestoreError(error)
             }
         } catch {
             restoreStep = nil
@@ -359,6 +400,12 @@ final class LibraryScreenModel {
         snapshot: RecordSnapshot, now: Instant
     ) throws {
         let held = incoming.fullyUnderstood ? nil : HeldDocuments(record: incoming.recordJSON, manifest: incoming.manifestJSON)
+        var sizesByHash: [String: UInt64] = [:]
+        for attachment in snapshot.attachments {
+            guard let bytes = UInt64(exactly: attachment.byteSize) else { throw ArchiveError.alteredBlob }
+            sizesByHash[attachment.sha256] = bytes
+        }
+        try ArchiveWorkspace.requireSpace(for: sizesByHash.values, at: library.root)
         try library.install(snapshot, destination: destination, held: held) { directory in
             for (hash, source) in incoming.blobs {
                 let stored = try BlobStore.ingest(recordDirectory: directory, source: source, now: now)
@@ -367,8 +414,6 @@ final class LibraryScreenModel {
         }
     }
 
-    var selectedNeedsNewerApp: Bool {
-        guard let selectedID else { return false }
-        return records.first { $0.id == selectedID }?.needsNewerApp == true
-    }
+    var selectedRecord: RecordSummary? { records.first { $0.id == selectedID } }
+    var selectedNeedsNewerApp: Bool { selectedRecord?.needsNewerApp == true }
 }

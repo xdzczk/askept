@@ -63,6 +63,7 @@ struct SplitShell: View {
     let library: LibraryScreenModel
     let property: PropertyScreenModel?
     @Binding var showSettings: Bool
+    let logEvent: () -> Void
     @State private var selected: SidebarDestination? = .now
 
     var body: some View {
@@ -82,6 +83,14 @@ struct SplitShell: View {
             }
         }
         .toolbar {
+            #if os(macOS)
+            if property?.canEdit == true {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Log an event", systemImage: "plus", action: logEvent)
+                        .keyboardShortcut("l")
+                }
+            }
+            #endif
             ToolbarItem(placement: .primaryAction) {
                 Button("Settings", systemImage: "gearshape") { showSettings = true }
                     .accessibilityIdentifier("settings")
@@ -93,9 +102,7 @@ struct SplitShell: View {
         List(selection: $selected) {
             Section {
                 Picker("Property", selection: Bindable(library).selectedID) {
-                    ForEach(library.records) { record in
-                        Text(record.name).tag(Optional(record.id))
-                    }
+                    RecordPickerOptions(records: library.records)
                 }
                 .accessibilityIdentifier("propertySwitcher")
             }
@@ -137,7 +144,9 @@ struct SplitShell: View {
 
     @ViewBuilder
     private var detail: some View {
-        if library.selectedNeedsNewerApp {
+        if let record = library.selectedRecord, record.issue != nil {
+            UnavailableRecordPage(record: record, library: library, openSettings: { showSettings = true })
+        } else if library.selectedNeedsNewerApp {
             NewerRecordPage()
         } else if let property {
             switch selected ?? .now {
@@ -152,6 +161,53 @@ struct SplitShell: View {
             }
         } else {
             ProgressView("Opening the record")
+        }
+    }
+}
+
+struct RecordPickerOptions: View {
+    let records: [RecordSummary]
+
+    var body: some View {
+        ForEach(records.filter { $0.issue == nil }) { record in
+            Text(record.name).tag(Optional(record.id))
+        }
+        if records.contains(where: { $0.issue != nil }) {
+            Section("Unavailable on this device") {
+                ForEach(records.filter { $0.issue != nil }) { record in
+                    Label(record.name, systemImage: "exclamationmark.circle").tag(Optional(record.id))
+                }
+            }
+        }
+    }
+}
+
+struct UnavailableRecordPage: View {
+    let record: RecordSummary
+    let library: LibraryScreenModel
+    let openSettings: () -> Void
+    @State private var retrying = false
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Property unavailable", systemImage: "externaldrive.badge.exclamationmark")
+        } description: {
+            VStack(spacing: 8) {
+                Text(record.name)
+                if let issue = record.issue { Text(Phrasing.message(for: StoreError.unavailable(issue))) }
+                Text("Keep a copy of the local property folder before attempting recovery. A verified .askept copy can be restored as a separate property.")
+            }
+        } actions: {
+            Button("Try again") {
+                Task {
+                    retrying = true
+                    await library.retryAccess()
+                    retrying = false
+                }
+            }
+            .disabled(retrying)
+            .accessibilityIdentifier("retryUnavailableProperty")
+            Button("Settings", action: openSettings)
         }
     }
 }

@@ -33,6 +33,8 @@ enum Phrasing {
                 return String(localized: "This file is format \(version). This version of AsKept will not open it.")
             case .archiveLimit:
                 return String(localized: "The copy exceeds this version’s archive metadata limits.")
+            case .insufficientStorage:
+                return String(localized: "There isn’t enough available storage to prepare this copy.")
             case .invalidManifest:
                 return String(localized: "The copy’s manifest is invalid.")
             case .wrongRecordHash, .alteredBlob, .missingBlob, .truncated:
@@ -59,6 +61,17 @@ enum Phrasing {
             return String(localized: "This build is missing part of AsKept. Reinstall or update it to open this record.")
         case .corruptRecord:
             return String(localized: "This record could not be read.")
+        case .unavailable(let issue):
+            switch issue {
+            case .missingDatabase:
+                return String(localized: "The property folder is present, but its database is missing.")
+            case .invalidLocation:
+                return String(localized: "The property folder or database has an unexpected file type or is a symbolic link.")
+            case .identityMismatch:
+                return String(localized: "The database belongs to a different property.")
+            case .unreadable:
+                return String(localized: "AsKept could not verify or read the local database.")
+            }
         case .historyBlocksDeletion(let count):
             if count == 1 { return String(localized: "This item has one history entry. Delete it with the item or keep the item.") }
             return String(localized: "This item has \(count) history entries. Delete them with the item or keep the item.")
@@ -77,6 +90,8 @@ enum Phrasing {
             return String(localized: "There is no occurrence to skip.")
         case .duplicateInstall:
             return String(localized: "A component already has an installation event.")
+        case .componentAlreadyRetired:
+            return String(localized: "This component is already retired. Its history and replacement have been kept.")
         case .held:
             return heldNotice
         case .validation(let validation):

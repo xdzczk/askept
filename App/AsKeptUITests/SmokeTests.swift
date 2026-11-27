@@ -30,6 +30,7 @@ final class SmokeTests: XCTestCase {
         tap("addComponent", in: app)
         enter("Hall fixture", in: app.textFields["componentName"])
         tap("saveComponent", in: app)
+        XCTAssertTrue(app.textFields["componentName"].waitForNonExistence(timeout: 10))
         tap("componentRow", in: app)
         XCTAssertTrue(element("componentIdentity", in: app).waitForExistence(timeout: 6))
         tap("componentActions", in: app)
@@ -92,6 +93,20 @@ final class SmokeTests: XCTestCase {
         tapText("Siltums service visit", in: app)
         XCTAssertTrue(element("previewDocument", in: app).exists)
         XCTAssertFalse(app.buttons["Edit details"].exists)
+    }
+
+    func testUnavailablePropertyShowsRecoveryAndKeepsTheRecordSwitcher() {
+        let app = launch(arguments: ["--test-unavailable-record"])
+        #if os(iOS)
+        open("Property", icon: "house", in: app)
+        #endif
+        tap("propertySwitcher", in: app)
+        tapText("00000000-0000-4000-8000-000000000001", in: app)
+        XCTAssertTrue(element("retryUnavailableProperty", in: app).waitForExistence(timeout: 20))
+        XCTAssertTrue(element("propertySwitcher", in: app).exists)
+        XCTAssertFalse(app.staticTexts["All clear"].exists)
+        tap("retryUnavailableProperty", in: app)
+        XCTAssertTrue(element("retryUnavailableProperty", in: app).waitForExistence(timeout: 6))
     }
 
     private func launch(arguments: [String] = []) -> XCUIApplication {

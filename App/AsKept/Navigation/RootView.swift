@@ -36,22 +36,43 @@ struct RootView: View {
                 ProgressView("Opening your property library")
             } else if library.records.isEmpty {
                 FirstLaunchView(library: library, restoreCopy: { showImporter = true })
+            } else if !usesColumns, let record = library.selectedRecord, !record.canOpen {
+                NavigationStack {
+                    if record.issue != nil {
+                        UnavailableRecordPage(record: record, library: library, openSettings: { showSettings = true })
+                            .toolbar { unavailableSwitcher }
+                    } else {
+                        NewerRecordPage().toolbar { unavailableSwitcher }
+                    }
+                }
             } else if let message = propertyReadError ?? (property?.snapshot == nil ? property?.errorMessage : nil) {
                 ContentUnavailableView {
                     Label("Could not open the property", systemImage: "house")
                 } description: {
                     Text(message)
                 } actions: {
-                    Button("Try again") { Task { await openSelection() } }
+                    Button("Try again") { Task { await library.retryAccess() } }
+                    Picker("Property", selection: Bindable(library).selectedID) {
+                        RecordPickerOptions(records: library.records)
+                    }
                     Button("Settings") { showSettings = true }
                 }
             } else if usesColumns {
-                SplitShell(environment: environment, library: library, property: property, showSettings: $showSettings)
+                SplitShell(environment: environment, library: library, property: property, showSettings: $showSettings,
+                           logEvent: { loggingEvent = true })
             } else {
                 PhoneShell(environment: environment, library: library, property: property, showSettings: $showSettings)
             }
         }
         .id(Selection(id: library.selectedID, revision: library.selectionRevision))
+        .safeAreaInset(edge: .bottom) {
+            if library.restoring && library.restoreStep == nil {
+                ProgressView("Opening the copy")
+                    .padding(8)
+                    .frame(maxWidth: .infinity)
+                    .background(.regularMaterial)
+            }
+        }
         .safeAreaInset(edge: .top) {
             if property?.isHeld == true {
                 Text(Phrasing.heldNotice)
@@ -80,7 +101,6 @@ struct RootView: View {
                 }
             )
         }
-        .focusedSceneValue(\.logEventAction, property?.canEdit == true ? { loggingEvent = true } : nil)
         .sheet(isPresented: $loggingEvent) {
             if let property {
                 EventForm(property: property, draft: property.newEventDraft(), title: "Log an event",
@@ -111,6 +131,15 @@ struct RootView: View {
             } else {
                 Task { await library.beginRestore(url) }
             }
+        }
+    }
+
+    private var unavailableSwitcher: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) {
+            Picker("Property", selection: Bindable(library).selectedID) {
+                RecordPickerOptions(records: library.records)
+            }
+            .accessibilityIdentifier("propertySwitcher")
         }
     }
 

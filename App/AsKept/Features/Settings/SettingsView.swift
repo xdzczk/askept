@@ -45,7 +45,7 @@ struct SettingsView: View {
                         Button("Explore sample property") { loadSample() }
                     }
                 }
-                if let selected {
+                if let selected, selected.canRemove {
                     Section("Local property record") {
                         Button("Delete local property record…", role: .destructive) {
                             deletingRecord = selected
@@ -121,7 +121,7 @@ struct SettingsView: View {
     private var copies: some View {
         Section("Copies") {
             Text("Export makes an .askept copy of the property and its documents. Later edits stay on the device where you make them.")
-            if let selected, selected.mode != .newerDatabaseSchema {
+            if let selected, selected.canOpen {
                 let last = lastCopy(selected.id, revision: exportRevision)
                 if let last {
                     LabeledContent("Last successful export", value: last)
@@ -153,7 +153,7 @@ struct SettingsView: View {
     private var recordCheck: some View {
         Section("Record care") {
             Button("Verify record") { Task { await verify() } }
-                .disabled(verifying || selected == nil || library.selectedNeedsNewerApp)
+                .disabled(verifying || selected?.canOpen != true)
                 .accessibilityIdentifier("verifyRecord")
             if verifying { ProgressView("Checking documents and record") }
             if let verification {
