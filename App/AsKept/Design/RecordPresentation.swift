@@ -22,12 +22,13 @@ struct AsKeptSignature: View {
 
 struct RecordHeading<Metadata: View>: View {
     let title: String
+    var compact = false
     @ViewBuilder let metadata: Metadata
 
     var body: some View {
         VStack(alignment: .leading, spacing: RecordSpacing.tight) {
             Text(title)
-                .font(.largeTitle.weight(.semibold))
+                .font((compact ? Font.title : .largeTitle).weight(.semibold))
                 .foregroundStyle(BrandColor.primaryText)
                 .accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: RecordSpacing.tight) {
@@ -37,7 +38,7 @@ struct RecordHeading<Metadata: View>: View {
             .foregroundStyle(BrandColor.secondaryText)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, RecordSpacing.label)
+        .padding(.vertical, compact ? RecordSpacing.tight : RecordSpacing.row)
     }
 }
 
@@ -85,5 +86,41 @@ struct RecordStatus: View {
                 .foregroundStyle(color)
                 .accessibilityHidden(true)
         }
+    }
+}
+
+
+struct RecordFilterSummary: View {
+    let filters: [String]
+    let clear: () -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack { summary.fixedSize(); Spacer(); reset }
+            VStack(alignment: .leading, spacing: RecordSpacing.tight) { summary; reset }
+        }
+        .font(.subheadline)
+        .recordHeadingRow()
+    }
+
+    private var summary: some View {
+        Label(filters.joined(separator: " · "), systemImage: "line.3.horizontal.decrease")
+            .foregroundStyle(BrandColor.secondaryText)
+            .accessibilityLabel("Active filters: \(filters.joined(separator: ", "))")
+    }
+
+    private var reset: some View {
+        Button("Clear filters", action: clear).buttonStyle(.borderless)
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func recordInlineTitle() -> some View {
+        #if os(iOS)
+        toolbarTitleDisplayMode(.inline)
+        #else
+        self
+        #endif
     }
 }

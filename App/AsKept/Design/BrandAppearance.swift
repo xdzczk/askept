@@ -63,17 +63,22 @@ enum RecordSpacing {
 }
 
 extension View {
-    func recordList() -> some View {
+    func recordList(maxWidth: CGFloat = 760) -> some View {
         #if os(macOS)
         self
             .listStyle(.inset(alternatesRowBackgrounds: false))
             .contentMargins(.horizontal, RecordSpacing.section, for: .scrollContent)
             .scrollContentBackground(.hidden)
+            .frame(maxWidth: maxWidth)
+            .frame(maxWidth: .infinity)
             .background(BrandColor.background)
         #else
         self
             .listStyle(.insetGrouped)
+            .listSectionSpacing(RecordSpacing.label)
             .scrollContentBackground(.hidden)
+            .frame(maxWidth: maxWidth)
+            .frame(maxWidth: .infinity)
             .background(BrandColor.background)
         #endif
     }
