@@ -6,6 +6,9 @@ import UIKit
 @MainActor
 final class SmokeTests: XCTestCase {
     private let sampleInvoice = "document-00000000-0063-7000-8000-000000000000"
+    #if os(macOS)
+    private var runningApp: XCUIApplication?
+    #endif
 
     func testFirstLaunchShowsTheThreeChoices() {
         let app = launch()
@@ -29,7 +32,9 @@ final class SmokeTests: XCTestCase {
         let app = launch()
         tap("createProperty", in: app)
         enter("Oak House", in: app.textFields["propertyName"])
+        XCTAssertTrue(element("saveProperty", in: app).isEnabled)
         tap("saveProperty", in: app)
+        XCTAssertTrue(app.textFields["propertyName"].waitForNonExistence(timeout: 10))
         open("Property", icon: "house", in: app)
         tap("propertyComponents", in: app)
         tap("addComponent", in: app)
@@ -96,6 +101,10 @@ final class SmokeTests: XCTestCase {
         let app = launch(arguments: ["--test-held-record"])
         XCTAssertTrue(element("heldMaintenanceNotice", in: app).waitForExistence(timeout: 20))
         XCTAssertFalse(app.staticTexts["All clear"].exists)
+        open("Property", icon: "house", in: app)
+        XCTAssertTrue(element("propertyComponents", in: app).waitForExistence(timeout: 10))
+        XCTAssertFalse(element("dossierMaintenance", in: app).exists)
+        XCTAssertFalse(element("dossierNextMaintenance", in: app).exists)
         open("Timeline", icon: "clock", in: app)
         XCTAssertFalse(element("logEvent", in: app).exists)
         open("Documents", icon: "doc", in: app)
@@ -127,11 +136,12 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["The living record of your home."].waitForExistence(timeout: 20))
         capture("first-launch", in: app)
         tap("exploreSample", in: app)
-        XCTAssertTrue(element("nowPropertyHeading", in: app).waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertTrue(element("nowPropertyHeading", in: app).waitForExistence(timeout: 12), "The sample property heading did not appear")
         capture("now-light", in: app)
 
         reviewDestination("Property", icon: "house", in: app)
         XCTAssertTrue(element("propertyComponents", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("dossierNextMaintenance", in: app).exists)
         capture("property", in: app)
         tap("propertyComponents", in: app)
         tap("componentRow", in: app)
@@ -159,20 +169,53 @@ final class SmokeTests: XCTestCase {
     func testDarkAppearanceShowsSampleProperty() {
         let app = launch(arguments: ["--test-dark-appearance"])
         tap("exploreSample", in: app)
-        XCTAssertTrue(element("nowPropertyHeading", in: app).waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertTrue(element("nowPropertyHeading", in: app).waitForExistence(timeout: 12), "The sample property heading did not appear")
         capture("now-dark", in: app)
+        #if os(macOS)
+        reviewDestination("Property", icon: "house", in: app)
+        XCTAssertTrue(element("propertyComponents", in: app).waitForExistence(timeout: 10))
+        capture("property-dark", in: app)
+        #endif
     }
 
     #if os(iOS)
     func testIPadPropertyOverview() throws {
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout") }
+        XCUIDevice.shared.orientation = .portrait
+        defer { XCUIDevice.shared.orientation = .portrait }
         let app = launch()
         tap("exploreSample", in: app)
         XCTAssertTrue(element("nowPropertyHeading", in: app).waitForExistence(timeout: 12))
+        capture("now-portrait", in: app)
         reviewDestination("Property", icon: "house", in: app)
         XCTAssertTrue(element("propertyComponents", in: app).waitForExistence(timeout: 10))
         XCTAssertTrue(element("sidebar-house", in: app).exists)
-        capture("property-multicolumn", in: app)
+        capture("property-portrait", in: app)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(element("sidebar-house", in: app).exists)
+        XCTAssertTrue(element("propertyComponents", in: app).exists)
+        capture("property-landscape", in: app)
+        reviewDestination("Now", icon: "calendar.badge.clock", in: app)
+        XCTAssertTrue(element("nowPropertyHeading", in: app).waitForExistence(timeout: 10))
+        capture("now-landscape", in: app)
+    }
+
+    func testIPadResizedWindowKeepsThePropertyDossierReachable() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout") }
+        XCUIDevice.shared.orientation = .portrait
+        let app = launch()
+        tap("exploreSample", in: app)
+        XCTAssertTrue(element("nowPropertyHeading", in: app).waitForExistence(timeout: 12))
+        if !app.tabBars.buttons["Property"].exists {
+            let corner = app.coordinate(withNormalizedOffset: CGVector(dx: 0.993, dy: 0.993))
+            let compact = app.coordinate(withNormalizedOffset: CGVector(dx: 0.47, dy: 0.76))
+            corner.press(forDuration: 0.15, thenDragTo: compact)
+        }
+        let property = app.tabBars.buttons["Property"]
+        XCTAssertTrue(property.waitForExistence(timeout: 8))
+        tapElement(property)
+        XCTAssertTrue(element("propertyComponents", in: app).waitForExistence(timeout: 10))
+        capture("property-compact", in: app)
     }
     #endif
 
@@ -186,7 +229,7 @@ final class SmokeTests: XCTestCase {
 
     private func capture(_ name: String, in app: XCUIApplication) {
         #if os(macOS)
-        let window = app.windows.firstMatch
+        let window = libraryWindow(in: app)
         XCTAssertTrue(window.waitForExistence(timeout: 8))
         let screenshot = window.screenshot()
         #else
@@ -203,8 +246,27 @@ final class SmokeTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--temporary-library", "-remindersEnabled", "NO"] + arguments
         app.launch()
+        #if os(macOS)
+        runningApp = app
+        foreground(app)
+        XCTAssertTrue(libraryWindow(in: app).waitForExistence(timeout: 10), "The library window did not appear")
+        #endif
         return app
     }
+
+    #if os(macOS)
+    private func foreground(_ app: XCUIApplication, reactivate: Bool = false) {
+        if reactivate || app.state != .runningForeground { app.activate() }
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5), "The test app could not become foreground")
+    }
+
+    private func libraryWindow(in app: XCUIApplication) -> XCUIElement {
+        // macOS can expose the library window as a dialog while it is inactive.
+        app.children(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH %@", "library-AppWindow-"
+        )).firstMatch
+    }
+    #endif
 
     private func open(_ title: String, icon: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         #if os(macOS)
@@ -217,6 +279,7 @@ final class SmokeTests: XCTestCase {
     private func enter(_ text: String, in field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         tapElement(field, file: file, line: line)
         field.typeText(text)
+        XCTAssertEqual(field.value as? String, text, file: file, line: line)
     }
 
     private func element(_ id: String, in app: XCUIApplication) -> XCUIElement {
@@ -248,6 +311,8 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(item.waitForExistence(timeout: 20), "Missing \(item)", file: file, line: line)
         guard item.exists else { return }
         #if os(macOS)
+        if !item.isHittable, let runningApp { foreground(runningApp, reactivate: true) }
+        XCTAssertTrue(item.isHittable, "The element exists but its window did not provide a hit point", file: file, line: line)
         item.click()
         #else
         item.tap()
