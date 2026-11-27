@@ -109,7 +109,7 @@ enum FormError: Error, Equatable {
         case .date:
             "Enter the date at the precision you know: a year, a month, or a day."
         case .cost:
-            "The cost is a whole number of minor units, such as cents."
+            "Enter an amount using the decimal separator for this device and the currency’s usual number of decimal places."
         case .lead:
             "The lead has to be zero or more, and no longer than the early window."
         case .warrantyDates:

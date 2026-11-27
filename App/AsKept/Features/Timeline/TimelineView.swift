@@ -4,7 +4,7 @@ import SwiftUI
 struct TimelineView: View {
     let property: PropertyScreenModel?
     @State private var kind = ""
-    @State private var subject = SubjectChoice.property
+    @State private var subject = SubjectChoice.everything
     @State private var composing = false
 
     var body: some View {
@@ -26,11 +26,12 @@ struct TimelineView: View {
                 Picker("Kind", selection: $kind) {
                     Text("All kinds").tag("")
                     ForEach(EventEntry.kinds, id: \.self) { item in
-                        Text(item).tag(item)
+                        Text(Vocabulary(item).map(EventEntry.label) ?? item).tag(item)
                     }
                 }
                 Picker("Subject", selection: $subject) {
-                    Text("Everything").tag(SubjectChoice.property)
+                    Text("Everything").tag(SubjectChoice.everything)
+                    Text("The property").tag(SubjectChoice.property)
                     ForEach(property.spaces) { space in
                         Text(space.name).tag(SubjectChoice.space(space.id))
                     }
@@ -78,7 +79,7 @@ struct TimelineView: View {
         .sheet(isPresented: $composing) {
             EventForm(
                 property: property,
-                draft: EventDraft(currency: property.snapshot?.property.currencyCode ?? ""),
+                draft: property.newEventDraft(),
                 title: "Log an event",
                 attachingAfterSave: true,
                 save: { try await property.logEvent($0) }
@@ -121,7 +122,7 @@ struct HistorySection: View {
         .sheet(isPresented: $composing) {
             EventForm(
                 property: property,
-                draft: EventDraft(subject: subject, currency: property.snapshot?.property.currencyCode ?? ""),
+                draft: property.newEventDraft(subject: subject),
                 title: "Log an event",
                 attachingAfterSave: true,
                 save: { try await property.logEvent($0) }
@@ -150,7 +151,7 @@ struct EventEditor: View {
 struct EventForm: View {
     let property: PropertyScreenModel
     @State var draft: EventDraft
-    var title: String
+    var title: LocalizedStringKey
     var onDelete: (() async throws -> Void)?
     var attachingAfterSave = false
     var save: (EventDraft) async throws -> EntityID
@@ -158,6 +159,7 @@ struct EventForm: View {
     @State private var message: String?
     @State private var confirmingDeletion = false
     @State private var savedEvent: EntityID?
+    @FocusState private var titleFocused: Bool
     @State private var working = false
 
     var body: some View {
@@ -177,81 +179,63 @@ struct EventForm: View {
     }
 
     private var editor: some View {
-            Form {
-                Picker("Kind", selection: $draft.kind) {
-                    ForEach(EventEntry.kinds, id: \.self) { Text($0).tag($0) }
-                }
+        Form {
+            Section("What happened") {
                 TextField("Title", text: $draft.title)
+                    .focused($titleFocused)
                     .accessibilityIdentifier("eventTitle")
-                Picker("Precision", selection: $draft.precision) {
-                    Text("Year").tag(DatePrecision.year)
-                    Text("Month").tag(DatePrecision.month)
-                    Text("Day").tag(DatePrecision.day)
-                }
-                TextField("Year", text: $draft.year)
-                    .accessibilityIdentifier("eventYear")
-                if draft.precision != .year {
-                    TextField("Month", text: $draft.month)
-                }
-                if draft.precision == .day {
-                    TextField("Day", text: $draft.day)
-                }
-                Picker("Subject", selection: $draft.subject) {
-                    Text("The property").tag(SubjectRef.property)
-                    ForEach(property.spaces) { space in
-                        Text(space.name).tag(SubjectRef.space(space.id))
-                    }
-                    ForEach(property.systems) { system in
-                        Text(system.name).tag(SubjectRef.system(system.id))
-                    }
-                    ForEach(property.components) { component in
-                        Text(component.name).tag(SubjectRef.component(component.id))
-                    }
-                }
-                Picker("Contact", selection: $draft.contactID) {
-                    Text("None").tag(EntityID?.none)
-                    ForEach(property.snapshot?.contacts ?? []) { contact in
-                        Text(contact.name).tag(Optional(contact.id))
-                    }
-                }
-                TextField("Cost in minor units", text: $draft.costMinor)
+                OpenVocabularyPicker("Kind", value: $draft.kind, choices: EventEntry.kinds,
+                                     label: { Vocabulary($0).map(EventEntry.label) ?? $0 })
+                SubjectPicker(property: property, subject: $draft.subject)
+            }
+            Section("Recorded date") {
+                PartialDateFields(draft: $draft.date)
+            }
+            Section("Work details") {
+                ContactPicker(property: property, selection: $draft.contactID)
+                TextField("Amount", text: $draft.costAmount)
+                    .numericEntry(decimal: true)
                     .accessibilityIdentifier("eventCost")
-                TextField("Currency", text: $draft.currency)
+                TextField("Currency code", text: $draft.currency)
                 TextField("Notes", text: $draft.notes, axis: .vertical)
-                if attachingAfterSave {
-                    Button("Save and attach document", systemImage: "paperclip") { commit(attach: true) }
-                        .accessibilityIdentifier("saveAndAttachEvent")
-                }
-                if onDelete != nil {
-                    Button("Delete event…", role: .destructive) { confirmingDeletion = true }
-                }
             }
-            .disabled(working)
-            .navigationTitle(title)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                        .disabled(working)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { commit() }
-                        .disabled(working)
-                        .accessibilityIdentifier("saveEvent")
-                }
+            if attachingAfterSave {
+                Button("Save and attach document", systemImage: "paperclip") { commit(attach: true) }
+                    .accessibilityIdentifier("saveAndAttachEvent")
             }
-            .alert("Could not save", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(message ?? "")
+            if onDelete != nil {
+                Button("Delete event…", role: .destructive) { confirmingDeletion = true }
             }
-            .confirmationDialog("Delete this event from the record?", isPresented: $confirmingDeletion, titleVisibility: .visible) {
-                if let onDelete {
-                    Button("Delete Event", role: .destructive) { perform { try await onDelete() } }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("This removes the event from the property history on this device.")
+        }
+        .disabled(working)
+        .navigationTitle(title)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .disabled(working)
             }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") { commit() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(working)
+                    .accessibilityIdentifier("saveEvent")
+            }
+        }
+        .alert("Could not save event", isPresented: $message.isPresent) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(message ?? "") }
+        .confirmationDialog("Delete this event from the record?", isPresented: $confirmingDeletion, titleVisibility: .visible) {
+            if let onDelete {
+                Button("Delete event", role: .destructive) { perform { try await onDelete() } }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes the event from the property history on this device.")
+        }
+        #if os(macOS)
+        .onAppear { titleFocused = true }
+        #endif
     }
 
     private func commit(attach: Bool = false) {
@@ -291,6 +275,7 @@ struct EventForm: View {
 }
 
 private enum SubjectChoice: Hashable {
+    case everything
     case property
     case space(EntityID)
     case system(EntityID)
@@ -298,7 +283,8 @@ private enum SubjectChoice: Hashable {
 
     var ref: SubjectRef? {
         switch self {
-        case .property: nil
+        case .everything: nil
+        case .property: .property
         case .space(let id): .space(id)
         case .system(let id): .system(id)
         case .component(let id): .component(id)

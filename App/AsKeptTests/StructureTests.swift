@@ -104,9 +104,9 @@ import Testing
     let updated = opened.property.timeline().flatMap(\.months).flatMap(\.entries).first { $0.event.id == painted.event.id }
     #expect(updated?.label == "May 2023")
 
-    #expect(throws: FormError.cost) { try EventEntry.cost(EventDraft(costMinor: "12.5", currency: "EUR")) }
-    #expect(try EventEntry.cost(EventDraft(costMinor: "18600", currency: "eur"))?.minorUnits == 18600)
-    #expect(try EventEntry.cost(EventDraft(costMinor: "", currency: "EUR")) == nil)
+    #expect(throws: FormError.cost) { try EventEntry.cost(EventDraft(costAmount: "12.345", currency: "EUR")) }
+    #expect(try EventEntry.cost(EventDraft(costAmount: "186", currency: "eur"))?.minorUnits == 18600)
+    #expect(try EventEntry.cost(EventDraft(costAmount: "", currency: "EUR")) == nil)
 
     try await opened.property.deleteEvent(painted.event.id)
     let gone = opened.property.snapshot?.events.contains { $0.id == painted.event.id }

@@ -26,12 +26,18 @@ struct PartialDateDraft: Hashable, Sendable {
     }
 
     func date() throws -> PartialDate {
-        var event = EventDraft()
-        event.precision = precision
-        event.year = year
-        event.month = month
-        event.day = day
-        return try EventEntry.partialDate(event)
+        guard let year = Int(year), (1...9999).contains(year) else { throw FormError.date }
+        switch precision {
+        case .year:
+            return .year(year)
+        case .month:
+            guard let month = Int(month), (1...12).contains(month) else { throw FormError.date }
+            return .month(year: year, month: month)
+        case .day:
+            guard let month = Int(month), let day = Int(day),
+                  let date = CivilDate(year: year, month: month, day: day) else { throw FormError.date }
+            return .day(date)
+        }
     }
 
     func optionalDate() throws -> PartialDate? {

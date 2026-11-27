@@ -18,6 +18,7 @@ struct EventDetail: View {
                             ContactDetail(property: property, id: contact.id)
                         } label: { LabeledContent("Contact", value: contact.name) }
                     }
+                    if let cost = event.cost { LabeledContent("Cost", value: MoneyEntry.label(cost)) }
                     if let notes = event.notes { Text(notes) }
                 }
                 RelatedDocuments(property: property, target: .event(id))
@@ -56,6 +57,12 @@ struct EventRow: View {
 }
 
 extension PropertyScreenModel {
+    func newEventDraft(subject: SubjectRef = .property) -> EventDraft {
+        var draft = EventDraft(subject: subject, currency: snapshot?.property.currencyCode ?? "")
+        if let today = today() { draft.date = PartialDateDraft(.day(today)) }
+        return draft
+    }
+
     func subjectTitle(_ subject: SubjectRef) -> String {
         switch subject {
         case .property: snapshot?.property.name ?? String(localized: "Property")
