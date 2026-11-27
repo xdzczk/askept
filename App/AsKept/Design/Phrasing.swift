@@ -89,6 +89,7 @@ enum FormError: Error, Equatable {
     case date
     case cost
     case lead
+    case warrantyDates
     case cameraPermission
     case cameraUnavailable
     case attachmentFile
@@ -111,6 +112,8 @@ enum FormError: Error, Equatable {
             "The cost is a whole number of minor units, such as cents."
         case .lead:
             "The lead has to be zero or more, and no longer than the early window."
+        case .warrantyDates:
+            "The warranty end date must be on or after the start date."
         case .cameraPermission:
             "Allow camera access in Settings, or attach a photo from Photos or Files."
         case .cameraUnavailable:

@@ -229,3 +229,36 @@ struct MaintenanceActions: View {
 }
 
 extension MaintenanceRule: Identifiable {}
+
+struct RuleDetail: View {
+    let property: PropertyScreenModel
+    let id: EntityID
+
+    var body: some View {
+        if let rule = property.snapshot?.maintenanceRules.first(where: { $0.id == id }) {
+            List {
+                Section {
+                    LabeledContent("For", value: property.subjectTitle(rule.subject))
+                    LabeledContent("Work", value: EventEntry.label(rule.eventKind))
+                    if let contact = property.snapshot?.contacts.first(where: { $0.id == rule.contactID }) {
+                        NavigationLink {
+                            ContactDetail(property: property, id: contact.id)
+                        } label: { LabeledContent("Contact", value: contact.name) }
+                    }
+                    if let instructions = rule.instructions { Text(instructions) }
+                }
+                if let status = property.ruleStatus(rule) {
+                    Section("Schedule") {
+                        Text(MaintenancePhrasing.phase(status.phase, count: 1))
+                        if let last = status.lastDone { Text(MaintenancePhrasing.lastDone(last)) }
+                        if let pending = status.pending { Text(MaintenancePhrasing.nextDue(pending.opens)) }
+                        if rule.isActive { MaintenanceActions(property: property, ruleID: id) }
+                    }
+                }
+            }
+            .navigationTitle(rule.title)
+        } else {
+            ContentUnavailableView("Maintenance rule unavailable", systemImage: "calendar")
+        }
+    }
+}

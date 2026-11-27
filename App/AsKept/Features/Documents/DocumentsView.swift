@@ -238,14 +238,16 @@ struct RelatedDocuments: View {
     let property: PropertyScreenModel
     var target: AttachmentLinkTarget?
     var kind: Vocabulary?
+    var excludingKind: Vocabulary?
+    var allowsAdding = true
     @State private var linking = false
 
     var body: some View {
         let items = property.snapshot?.attachments.filter { attachment in
-            (kind == nil || attachment.kind == kind) &&
+            (kind == nil || attachment.kind == kind) && attachment.kind != excludingKind &&
                 (target.map { target in attachment.links.contains { $0.target == target } } ?? attachment.links.isEmpty)
         } ?? []
-        if !items.isEmpty || property.canEdit {
+        if !items.isEmpty || (property.canEdit && allowsAdding) {
             Section(kind == .AttachmentKind.warranty ? "Warranty documents" : "Documents") {
                 ForEach(items) { attachment in
                     NavigationLink {
@@ -254,8 +256,8 @@ struct RelatedDocuments: View {
                         DocumentRow(property: property, attachment: attachment)
                     }
                 }
-                DocumentIntake(property: property, target: target, kind: kind)
-                if let target, property.canEdit {
+                if allowsAdding { DocumentIntake(property: property, target: target, kind: kind) }
+                if let target, property.canEdit, allowsAdding {
                     Button("Link an existing document", systemImage: "link") { linking = true }
                         .sheet(isPresented: $linking) {
                             ChooseDocumentToLink(property: property, target: target, kind: kind)

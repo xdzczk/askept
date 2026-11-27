@@ -81,7 +81,8 @@ struct ComponentDetail: View {
                 let names = property.systems.filter { component.systemIDs.contains($0.id) }.map(\.name)
                 Text(names.isEmpty ? "None" : names.joined(separator: ", "))
             }
-            RelatedDocuments(property: property, target: .component(component.id))
+            WarrantySection(property: property, componentID: component.id)
+            RelatedDocuments(property: property, target: .component(component.id), excludingKind: .AttachmentKind.warranty)
             HistorySection(property: property, subject: .component(component.id))
             Section("Specs") {
                 if component.specs.isEmpty {
@@ -254,94 +255,6 @@ struct ComponentForm: View {
                 }
             }
         )
-    }
-}
-
-struct ContactList: View {
-    let property: PropertyScreenModel
-    @State private var draft = ContactDraft()
-    @State private var editing: EntityID?
-    @State private var adding = false
-    @State private var message: String?
-
-    var body: some View {
-        Group {
-            ForEach(property.contacts) { contact in
-                if property.canEdit {
-                    Button(contact.name) {
-                        draft = ContactDraft.from(contact)
-                        editing = contact.id
-                    }
-                } else {
-                    Text(contact.name)
-                }
-            }
-            if property.canEdit {
-                Button("Add contact") {
-                    draft = ContactDraft()
-                    adding = true
-                }
-            }
-        }
-        .sheet(isPresented: $adding) {
-            ContactForm(draft: $draft, title: "New contact") {
-                Task { await add() }
-            }
-        }
-        .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
-            ContactForm(draft: $draft, title: "Contact") {
-                Task { await update() }
-            }
-        }
-        .alert("Could not save", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(message ?? "")
-        }
-    }
-
-    private func add() async {
-        do {
-            try await property.addContact(draft)
-            adding = false
-        } catch {
-            message = Phrasing.message(for: error)
-        }
-    }
-
-    private func update() async {
-        guard let editing else { return }
-        do {
-            try await property.updateContact(editing, draft: draft)
-            self.editing = nil
-        } catch {
-            message = Phrasing.message(for: error)
-        }
-    }
-}
-
-struct ContactForm: View {
-    @Binding var draft: ContactDraft
-    var title: String
-    var save: () -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                TextField("Name", text: $draft.name)
-                TextField("Organization", text: $draft.organization)
-                TextField("Role", text: $draft.role)
-                TextField("Phone", text: $draft.phone)
-                TextField("Email", text: $draft.email)
-                TextField("Notes", text: $draft.notes, axis: .vertical)
-            }
-            .navigationTitle(title)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") { save() } }
-            }
-        }
     }
 }
 

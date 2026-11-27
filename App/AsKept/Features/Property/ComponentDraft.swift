@@ -34,26 +34,6 @@ struct ComponentDraft: Equatable, Sendable {
     }
 }
 
-struct ContactDraft: Equatable, Sendable {
-    var name = ""
-    var organization = ""
-    var role = ""
-    var phone = ""
-    var email = ""
-    var notes = ""
-
-    static func from(_ contact: Contact) -> ContactDraft {
-        ContactDraft(
-            name: contact.name,
-            organization: contact.organization ?? "",
-            role: contact.role ?? "",
-            phone: contact.phone ?? "",
-            email: contact.email ?? "",
-            notes: contact.notes ?? ""
-        )
-    }
-}
-
 struct DeletionPreview: Equatable, Sendable {
     var childCount: Int
     var eventCount: Int

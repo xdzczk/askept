@@ -14,7 +14,9 @@ struct EventDetail: View {
                     LabeledContent("Date", value: Timeline.label(event.occurredOn))
                     LabeledContent("Subject", value: property.subjectTitle(event.subject))
                     if let contact = property.snapshot?.contacts.first(where: { $0.id == event.contactID }) {
-                        LabeledContent("Contact", value: contact.name)
+                        NavigationLink {
+                            ContactDetail(property: property, id: contact.id)
+                        } label: { LabeledContent("Contact", value: contact.name) }
                     }
                     if let notes = event.notes { Text(notes) }
                 }

@@ -79,7 +79,7 @@ struct PropertyBrowser: View {
                 NavigationLink("Rules") { RuleList(property: property) }
             }
             Section("Contacts") {
-                ContactList(property: property)
+                NavigationLink("Contacts and contractors") { ContactList(property: property) }
             }
         }
         .modifier(DocumentDrop(property: property))

@@ -202,6 +202,21 @@ final class PropertyScreenModel {
         try await write { try $0.deleteContact(id) }
     }
 
+    func saveWarranty(_ draft: WarrantyDraft, for componentID: EntityID, id: EntityID? = nil) async throws {
+        let now = clock.now()
+        let existing = snapshot?.warranties.first { $0.id == id }
+        if id != nil && existing == nil { throw StoreError.notFound }
+        let warranty = try draft.make(id: id ?? identifiers.next(), componentID: componentID,
+                                      createdAt: existing?.createdAt ?? now, updatedAt: now)
+        try await write {
+            if id == nil { try $0.addWarranty(warranty) } else { try $0.updateWarranty(warranty) }
+        }
+    }
+
+    func deleteWarranty(_ id: EntityID) async throws {
+        try await write { try $0.deleteWarranty(id) }
+    }
+
     func spaceDeletion(_ id: EntityID) -> DeletionPreview {
         guard let snapshot else { return DeletionPreview(childCount: 0, eventCount: 0, ruleCount: 0, warrantyCount: 0) }
         return DeletionPreview(
@@ -484,6 +499,8 @@ final class PropertyScreenModel {
             role: PropertyDraft.blank(draft.role),
             phone: PropertyDraft.blank(draft.phone),
             email: PropertyDraft.blank(draft.email),
+            website: PropertyDraft.blank(draft.website),
+            address: PropertyDraft.blank(draft.address),
             notes: PropertyDraft.blank(draft.notes)
         )
     }

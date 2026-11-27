@@ -568,3 +568,55 @@ func reminderRefreshIsolatesEachProperty(secondMode: String) async throws {
     #expect(try store.verify().damagedTitles == ["Shared service invoice"])
     await #expect(throws: StoreError.self) { try await model.documentFile(remaining) }
 }
+
+@MainActor
+@Test func contractorFieldsRoundTripAndHistoryPreventsDeletion() async throws {
+    let opened = try await openSample("contact-fields")
+    let property = opened.property
+    defer { property.stop() }
+    var draft = ContactDraft(name: "Gads Heating", organization: "Gads Ltd", role: "Installer",
+                             phone: "+37123456789", email: "heat@example.test", website: "https://example.test",
+                             address: "5 Oak Lane", notes: "Call in the morning.")
+    try await property.addContact(draft)
+    let saved = try #require(property.contacts.first { $0.name == draft.name })
+    #expect(ContactDraft.from(saved) == draft)
+    draft.website = "https://gads.example.test"
+    draft.address = "7 Oak Lane"
+    try await property.updateContact(saved.id, draft: draft)
+    #expect(property.contacts.first { $0.id == saved.id }.map(ContactDraft.from) == draft)
+
+    var event = EventDraft(kind: "serviced", title: "Boiler service", precision: .year, year: "2026")
+    event.contactID = saved.id
+    let eventID = try await property.logEvent(event)
+    await #expect(throws: StoreError.contactBlocksDeletion) { try await property.deleteContact(saved.id) }
+    try await property.deleteEvent(eventID)
+    try await property.deleteContact(saved.id)
+    #expect(!property.contacts.contains { $0.id == saved.id })
+}
+
+@MainActor
+@Test func warrantyEditsKeepPrecisionAndUpdateNow() async throws {
+    let opened = try await openSample("warranty-edit")
+    let property = opened.property
+    defer { property.stop() }
+    let component = try #require(property.components.first)
+    var draft = WarrantyDraft()
+    draft.provider = "Builder"
+    draft.start = PartialDateDraft(.year(2023))
+    draft.end = PartialDateDraft(.month(year: 2026, month: 12))
+    draft.contactID = property.contacts.first?.id
+    try await property.saveWarranty(draft, for: component.id)
+    let warranty = try #require(property.snapshot?.warranties.first { $0.provider == "Builder" })
+    #expect(warranty.startsOn == .year(2023))
+    #expect(warranty.endsOn == .month(year: 2026, month: 12))
+    #expect(warranty.contactID == draft.contactID)
+    #expect(property.summaryForToday()?.expiringWarranties.contains { $0.warrantyID == warranty.id } == true)
+
+    draft.terms = "Parts and labor"
+    draft.end = PartialDateDraft(.year(2028))
+    try await property.saveWarranty(draft, for: component.id, id: warranty.id)
+    #expect(property.snapshot?.warranties.first { $0.id == warranty.id }?.terms == draft.terms)
+    #expect(property.summaryForToday()?.expiringWarranties.contains { $0.warrantyID == warranty.id } == false)
+    try await property.deleteWarranty(warranty.id)
+    #expect(property.snapshot?.warranties.contains { $0.id == warranty.id } == false)
+}
