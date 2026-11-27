@@ -42,3 +42,5 @@ The marketing version in the Xcode project is 0.1.0. This file starts with the r
 - Restore uses a transactionally updated local revision to detect intervening edits and replacements. The user reviews the refreshed collision before any replacement.
 - Retirement and replacement pause every old maintenance rule. Carried rules begin separately and preserve the original work history.
 - Reference archive readers cap ZIP entry counts and JSON structure before parsing. File-backed staging checks available capacity and publishes only completed outputs.
+- Archive readers reject duplicate decoded JSON members and unpaired Unicode surrogate escapes. When Swift cannot represent scalar-distinct member names faithfully, the held record keeps the original documents for re-export.
+- Physical iPhone builds inherit the optional local signing team and signing settings.

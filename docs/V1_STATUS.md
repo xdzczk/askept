@@ -25,9 +25,21 @@ GitHub reported a payment or spending-limit failure for the [PR #1 merge workflo
 
 ## Local verification
 
-The reviewed engineering head passed 105 package tests on macOS in the standard environment and with `TZ=Pacific/Kiritimati` and `LC_ALL=fa_IR.UTF-8`. This includes identity, migration, rollback, held-record, and duplicate JSON tests. The shared corpus covers escaped duplicates, nested and future members, identical and conflicting values, and repeated names in separate objects. The guard scripts, golden archive validator, JSON Schemas, and real age CLI round trips are part of the workflow. The verification section in PR #2 records exact-head results across the full matrix.
+The integrated app and package sources at `a0f97cfc1c0d1315ab8908e1c98ee229b44fbfc8` passed local validation on Xcode 27.2 and Swift 6.4.2. Linux used arm64 Swift 6.2.4. The existing unavailable-record UI case also ran on iPad with the iPad-aware destination helper.
 
-The [CI workflow](../.github/workflows/ci.yml) defines the build and integration commands. On the reviewed engineering head, local macOS and iOS Simulator builds and 27 app tests per platform passed. The iOS Simulator also passed all six UI tests. An unsigned iOS Release archive passed. To reproduce the archive:
+| Check | Integrated candidate |
+| --- | --- |
+| Swift package | macOS build and 105 tests passed in the standard environment and with `TZ=Pacific/Kiritimati` and `LC_ALL=fa_IR.UTF-8`. Linux build and 105 tests passed with `TZ=Pacific/Kiritimati`. |
+| Archive and guards | Core purity, no-network, copy-language, JSON Schemas, ZIP64 and 12 independent Python tests passed. Swift and Python agreed on 7 accepted and 28 rejected archives. The reference age CLI round trips passed in both directions on macOS and Linux. |
+| Performance | Both Debug and Release regression tests passed. The verified 12.1 MB copy took about 0.24 s to export, 0.92 s to restore, and 0.11 s to cold open in Release. |
+| macOS | Debug build, 27 app tests, all 8 UI cases in a single desktop run, and arm64 Release build passed. |
+| iPhone | Simulator build, 27 app tests, and all 8 iPhone UI cases passed on iOS 27.0. |
+| iPad | The iPadOS 27.0 simulator passed the regular portrait, landscape, and resized compact layout tests, Light and Dark visual navigation, and unavailable-property switching and retry. |
+| Release configuration | Unsigned generic iOS archive and macOS build with linker ad hoc signing. Both contain the 0.1.0 (1) metadata, provisional identifiers, deployment target 26.0, privacy manifest, and approved native icons. The documented signing overrides resolved on the device SDK in Debug and Release. |
+
+The fictional sample screens were compared with the approved gallery on Mac, iPhone, and iPad. The simulator emitted a forward-looking iPad orientation warning for the existing configuration. Portrait and landscape tests passed. [Visual review](../Branding/review/README.md) · [CI workflow](../.github/workflows/ci.yml)
+
+To reproduce the archive:
 
 ```sh
 xcodebuild -project App/AsKept.xcodeproj -scheme AsKept -configuration Release \

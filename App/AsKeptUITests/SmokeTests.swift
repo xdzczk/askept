@@ -117,7 +117,7 @@ final class SmokeTests: XCTestCase {
     func testUnavailablePropertyShowsRecoveryAndKeepsTheRecordSwitcher() {
         let app = launch(arguments: ["--test-unavailable-record"])
         #if os(iOS)
-        open("Property", icon: "house", in: app)
+        reviewDestination("Property", icon: "house", in: app)
         #endif
         tap("propertySwitcher", in: app)
         tapText("00000000-0000-4000-8000-000000000001", in: app)

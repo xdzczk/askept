@@ -128,7 +128,8 @@ askept/
 ├── Scripts/check-core-purity.sh
 ├── Branding/                    NOT under the code licence
 │   ├── LICENSE                  all rights reserved
-│   └── Brand.xcassets           official icon and artwork
+│   ├── logo/                    official mark and lockups
+│   └── icons/                   official app and document artwork
 ├── App/
 │   ├── AsKept.xcodeproj         file-system-synchronised groups, so the project file stays small
 │   ├── Config/                  Base.xcconfig, Local.xcconfig.example (bundle id, team, display name)
@@ -140,7 +141,8 @@ askept/
 │   │   │                        Documents, Search, Contacts, Backup, Settings
 │   │   ├── Platform/            notifications, importers, Quick Look, thumbnails
 │   │   ├── Design/              typography, phrasing of statements
-│   │   └── Resources/           Localizable.xcstrings, neutral placeholder icon
+│   │   ├── Localizable.xcstrings
+│   │   └── AppIcon.icon, Assets.xcassets, BrandResources/   official app and document resources
 │   ├── AsKeptTests/             view-model and phrasing tests
 │   └── AsKeptUITests/           one smoke test per platform
 ├── Packages/AsKeptKit/
@@ -169,7 +171,7 @@ Licensing split, in three parts:
 | The As-Kept Record Specification: text, JSON Schemas, test vectors, example archives | CC0 1.0 | `spec/LICENSE` |
 | The AsKept name, logo, application icon, official artwork, and other brand assets | Not licensed; all rights reserved | `Branding/LICENSE` and `TRADEMARKS.md` |
 
-The README says all three in its first screen. The app builds with a neutral placeholder icon and a display name taken from `Config`; official builds point the configuration at `Branding/Brand.xcassets`. A fork can delete `Branding/` and still build. `TRADEMARKS.md` states what forks may and may not call themselves. Trademark protection comes from use and registration rather than from a file in the repository, so treat that file as a statement of policy and get legal advice before relying on it.
+The README describes all three terms. The app target includes the official Icon Composer icon at `App/AsKept/AppIcon.icon` and the registered document artwork in `Assets.xcassets` and `BrandResources/`. The master artwork and usage guidelines live under `Branding/`. Forks must follow the trademark policy for the name and the resource copies in the app target. [Brand guidelines](../Branding/guidelines.md) · [Trademark policy](../TRADEMARKS.md) Trademark protection comes from use and registration rather than from a file in the repository, so treat that file as a statement of policy and get legal advice before relying on it.
 
 ---
 
