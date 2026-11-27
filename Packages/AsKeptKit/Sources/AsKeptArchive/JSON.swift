@@ -11,17 +11,40 @@ enum JSONText {
     }
 
     static func parseUTF8(_ data: Data) throws -> Any {
+        try parseDocument(data).value
+    }
+
+    static func parseDocument(_ data: Data) throws -> (value: Any, hasEquivalentNames: Bool) {
         guard !data.starts(with: [0xEF, 0xBB, 0xBF]), !data.contains(0),
               String(data: data, encoding: .utf8) != nil else { throw ArchiveError.invalidRecord }
-        try checkComplexity(data)
-        return try JSONSerialization.jsonObject(with: data)
+        let hasEquivalentNames = try checkComplexity(data)
+        return (try JSONSerialization.jsonObject(with: data), hasEquivalentNames)
+    }
+
+    private struct MemberNames {
+        // Swift compares canonically equivalent Strings as equal. JSON compares scalar sequences.
+        var firstSpellings: [String: Data] = [:]
+        var alternateSpellings: Set<Data> = []
+
+        mutating func insert(_ key: String, bytes: Data) throws -> Bool {
+            guard let first = firstSpellings[key] else {
+                firstSpellings[key] = bytes
+                return false
+            }
+            guard first != bytes, alternateSpellings.insert(bytes).inserted else {
+                throw ArchiveError.invalidRecord
+            }
+            return true
+        }
     }
 
     // Bound structural work and check names before Foundation can collapse object members.
-    static func checkComplexity(_ data: Data) throws {
+    @discardableResult
+    static func checkComplexity(_ data: Data) throws -> Bool {
         try data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
             // A nil frame represents an array. Objects track only their own keys.
-            var containers: [Set<Data>?] = []
+            var containers: [MemberNames?] = []
+            var hasEquivalentNames = false
             var units = 0
             var stringStart: Int?
             var escaped = false
@@ -42,15 +65,18 @@ enum JSONText {
                         while next < bytes.count && isWhitespace(bytes[next]) { next += 1 }
                         guard next < bytes.count, bytes[next] == 58 else { continue }
                         // Decode an escaped string in isolation. No object parser sees unchecked names.
+                        let key: String
                         let name: Data
                         if hasEscape {
-                            let key = try decoder.decode(String.self, from: Data(bytes[start...index]))
+                            key = try decoder.decode(String.self, from: Data(bytes[start...index]))
                             name = Data(key.utf8)
                         } else {
-                            name = Data(bytes[(start + 1)..<index])
+                            let rawName = bytes[(start + 1)..<index]
+                            key = String(decoding: rawName, as: UTF8.self)
+                            name = Data(rawName)
                         }
-                        guard containers[object]?.insert(name).inserted == true else {
-                            throw ArchiveError.invalidRecord
+                        if try containers[object]?.insert(key, bytes: name) == true {
+                            hasEquivalentNames = true
                         }
                     }
                     continue
@@ -58,7 +84,7 @@ enum JSONText {
                 switch byte {
                 case 34: stringStart = index; hasEscape = false; units += 1
                 case 91: containers.append(nil); units += 1
-                case 123: containers.append([]); units += 1
+                case 123: containers.append(MemberNames()); units += 1
                 case 93, 125:
                     guard !containers.isEmpty else { throw ArchiveError.invalidRecord }
                     containers.removeLast()
@@ -67,6 +93,7 @@ enum JSONText {
                 }
                 guard containers.count <= 64, units <= 2_000_000 else { throw ArchiveError.archiveLimit }
             }
+            return hasEquivalentNames
         }
     }
 

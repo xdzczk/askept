@@ -14,6 +14,7 @@ The marketing version in the Xcode project is 0.1.0. This file starts with the r
 - Native document intake from Files, Photos, camera, drag and drop on Mac, and paste. Documents can link to multiple objects and events and open in Quick Look.
 - Editable warranties, contractor details and relationships, component replacement lineage, and a property dossier.
 - Verified snapshot and blob fingerprints in the independent archive validator.
+- Floor Plan identity and wordmark, Architectural Neutral palette, native Icon Composer app icon, and registered `.askept` document artwork.
 
 - A local property record: structure, history, maintenance, documents, search, and a portable `.askept` copy.
 - An optional age v1 passphrase wrapper for a copy. The passphrase is not stored.
@@ -21,6 +22,7 @@ The marketing version in the Xcode project is 0.1.0. This file starts with the r
 
 ### Changed
 
+- The adaptive property dossier and Now lead with property identity and maintenance context. Timeline and Documents use toolbar filters. Mac Search uses the native field editor, and the iPad dossier adapts to compact and regular windows.
 - First launch introduces the home record before the local storage promise.
 - Timeline and event entry preserve date precision and present costs as human amounts. Maintenance editors preview dates before saving.
 - Search opens the matched item, and the v3 SQLite migration fills in the updated search index for existing records.

@@ -68,7 +68,9 @@ Xcode compiled the shared Icon Composer asset for both SDKs. The screenshots of 
 
 The temporary capture build used a separate local app container. The Mac wide snapshots illustrate layout and hierarchy. The XCTest captures provide the evidence for window activation, native vibrancy, focus, and picker behavior.
 
-## Validation
+## Branding branch validation
+
+These results record the original visual refinement review. See the V1 status for the integrated candidate’s validation. [V1 status](../../docs/V1_STATUS.md)
 
 | Check | Result |
 | --- | --- |

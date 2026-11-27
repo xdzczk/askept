@@ -4,7 +4,8 @@ Run this checklist on a physical iPhone and Mac with a disposable property and i
 
 ## Before personal use
 
-- [ ] Select the permanent bundle identifier and document type using identifiers under a domain you control. Copy `App/Config/Local.xcconfig.example` to `App/Config/Local.xcconfig` on the build Mac. Set `ASKEPT_BUNDLE_IDENTIFIER` and `ASKEPT_DOCUMENT_TYPE`, and set `DEVELOPMENT_TEAM` for installation signing. Use these same settings for both builds. Verify the installed app and document type in the build's `Info.plist`.
+- [ ] If the app already contains a test property, export a plain copy from that installation before changing identifiers. Verify it with the fingerprint command below. Keep the previous app and the copy until the new installation has restored the property, exported the same fingerprint, and opened the attachments.
+- [ ] Select the permanent bundle identifier and document type using identifiers under a domain you control. Copy `App/Config/Local.xcconfig.example` to `App/Config/Local.xcconfig` on the build Mac. Set `ASKEPT_BUNDLE_IDENTIFIER` and `ASKEPT_DOCUMENT_TYPE`. Sign in to the owner's Apple Developer team in Xcode, fill in `DEVELOPMENT_TEAM`, and enable the example's two `iphoneos` signing settings. Use the same identifiers for both builds. Verify the bundle and document type in each build's `Info.plist`.
 - [ ] Open `App/AsKept.xcodeproj` in Xcode, select the shared AsKept scheme, and run it once on a connected physical iPhone and once on My Mac. Record the commit, build number, device models, and OS versions.
 - [ ] Create a disposable property with a journal entry, a maintenance rule, and a few files with independent originals. Restart the app and verify the record and attachments.
 - [ ] Export plain and encrypted copies. Open and restore both on the second device. On a collision, cancel first, then explicitly choose Replace for the disposable property. Export it again without editing and compare the logical fingerprints and blob hashes using the commands below. Open each restored attachment and compare with its original.
@@ -60,7 +61,7 @@ diff -u iphone.json mac.json
 ## Before public V1 release
 
 - [ ] Complete the physical-device checks above. Record evidence for large documents, low storage and interruption recovery, work-factor-18 performance and memory pressure on the lowest-memory supported iPhone, and accessibility on both platforms.
-- [ ] Apply the final branding. Verify the selected identifiers, signing team, and App Store Connect app record. Archive the shared AsKept scheme in Release for a generic iOS device, validate and distribute the signed build in Xcode Organizer, and confirm the build is available in TestFlight.
+- [ ] Verify the compiled Floor Plan app icon and the registered `.askept` document icon in Finder and Files. Check the selected identifiers, signing team, and App Store Connect app record. Archive the shared AsKept scheme in Release for a generic iOS device, validate and distribute the signed build in Xcode Organizer, and confirm the build is available in TestFlight.
 - [ ] Enter the actual home, including its history and real documents, and use the signed build for two weeks without a data fix. Record which device held the working record, how early windows fit the work, and where shared invoices called for grouped jobs. Resolve defects found in use and retest the affected checks.
 - [ ] Review the TestFlight description against the local-library and manual copy wording in the app and README. Record the signed build number and the results of the checklist before closing the release gate.
 

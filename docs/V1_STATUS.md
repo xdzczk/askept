@@ -1,10 +1,10 @@
 # AsKept V1 completion and validation
 
-This branch started at `42b9c3e1ba8cfcbca56518ad0ace76dc9bc724ce`, the merge of PR #1. The implementation was checked against section L, the critical tests in section J, the attachment lifecycle in section F, the draft exchange specification, and the real-device checklist. [Implementation plan](IMPLEMENTATION_PLAN.md) · [Exchange specification](../spec/askept-format.md) · [Device checks](REAL_DEVICE_VALIDATION.md)
+V1 engineering and the approved Floor Plan branding and visual refinement are integrated in the release candidate. The engineering branch started at `42b9c3e1ba8cfcbca56518ad0ace76dc9bc724ce`, the merge of PR #1. The implementation was checked against section L, the critical tests in section J, the attachment lifecycle in section F, the draft exchange specification, and the real-device checklist. [Implementation plan](IMPLEMENTATION_PLAN.md) · [Exchange specification](../spec/askept-format.md) · [Device checks](REAL_DEVICE_VALIDATION.md)
 
 ## Milestones
 
-| Milestone | At the PR #1 merge | On this branch |
+| Milestone | At the PR #1 merge | Release candidate |
 | --- | --- | --- |
 | M0 Foundation | Project layout, decisions, Swift package, guard scripts, and CI jobs in place. The post-merge run stopped before runner assignment. | App and test source groups now track the filesystem. Existing CI jobs and guards are retained. Hosted status depends on the Actions account. |
 | M1 Domain primitives | Civil and partial dates, instants, money, identifiers, open vocabularies, snapshots, and reference validation implemented. | Complete in code and package tests. Money entry stays in the app and converts directly to exact integer amounts. |
@@ -21,13 +21,13 @@ This branch started at `42b9c3e1ba8cfcbca56518ad0ace76dc9bc724ce`, the merge of 
 
 ## Actions scheduling
 
-GitHub reported a payment or spending-limit failure for the [PR #1 merge workflow](https://github.com/xdzczk/askept/actions/runs/45898918302) and the [development baseline workflow](https://github.com/xdzczk/askept/actions/runs/45965609403) at `9bbef3bca7c12d67cdd3d61f05d953e3a3494626`. Both stopped before running any steps in the four jobs. The [PR #1 workflow](https://github.com/xdzczk/askept/actions/runs/45897145769) was green before the merge. The current push and pull request checks are the source of truth for hosted results.
+GitHub reported a payment or spending-limit failure for the [PR #1 merge workflow](https://github.com/xdzczk/askept/actions/runs/45898918302) and the [development baseline workflow](https://github.com/xdzczk/askept/actions/runs/45965609403) at `9bbef3bca7c12d67cdd3d61f05d953e3a3494626`. Both stopped before running any steps in the four jobs. The [PR #1 workflow](https://github.com/xdzczk/askept/actions/runs/45897145769) was green before the merge. The four jobs on the reviewed PR #2 and PR #3 heads also stopped before running steps. The existing workflow remains in place. Hosted verification is pending until runner availability is restored. [PR #2 run](https://github.com/xdzczk/askept/actions/runs/46001501478) · [PR #3 run](https://github.com/xdzczk/askept/actions/runs/46004060749)
 
 ## Local verification
 
-The final corrections passed 102 package tests on macOS in the standard environment and with `TZ=Pacific/Kiritimati` and `LC_ALL=fa_IR.UTF-8`. This includes identity, migration, rollback, held-record, and duplicate JSON tests. The shared corpus covers escaped duplicates, nested and future members, identical and conflicting values, and repeated names in separate objects. The guard scripts, golden archive validator, JSON Schemas, and real age CLI round trips are part of the workflow. The verification section in PR #2 records exact-head results across the full matrix.
+The reviewed engineering head passed 105 package tests on macOS in the standard environment and with `TZ=Pacific/Kiritimati` and `LC_ALL=fa_IR.UTF-8`. This includes identity, migration, rollback, held-record, and duplicate JSON tests. The shared corpus covers escaped duplicates, nested and future members, identical and conflicting values, and repeated names in separate objects. The guard scripts, golden archive validator, JSON Schemas, and real age CLI round trips are part of the workflow. The verification section in PR #2 records exact-head results across the full matrix.
 
-The [CI workflow](../.github/workflows/ci.yml) defines the build and integration commands. Local macOS and iOS Simulator builds and 27 app tests per platform passed. The iOS Simulator also passed all six UI tests. An unsigned iOS Release archive passed. To reproduce the archive:
+The [CI workflow](../.github/workflows/ci.yml) defines the build and integration commands. On the reviewed engineering head, local macOS and iOS Simulator builds and 27 app tests per platform passed. The iOS Simulator also passed all six UI tests. An unsigned iOS Release archive passed. To reproduce the archive:
 
 ```sh
 xcodebuild -project App/AsKept.xcodeproj -scheme AsKept -configuration Release \
@@ -118,8 +118,15 @@ The package remains in Swift 6 language mode and builds without Apple frameworks
 - Verify record checks the database and attachment bytes. Release readiness also requires a copy restored on a second device and the time in use specified by the plan.
 - Post-V1 scope remains deferred under the implementation plan, including automatic exports, jobs, observations with open state, weather, sharing, sync, and extraction.
 
+## Remaining release gates
+
+- Hosted CI verification after runner availability is restored.
+- Permanent owner-approved bundle and document identifiers, Apple Developer signing, App Store Connect configuration, and TestFlight distribution.
+- Physical iPhone and Mac validation, manual VoiceOver checks, real notification delivery, large-file and low-storage behavior, and scrypt memory-pressure testing.
+- Two weeks of real-property use with verified independent copies. Keep the exchange specification in draft until the V1 gates are met.
+
 ## Release identifiers and TestFlight
 
-Choose the permanent bundle identifier and document type identifier before distribution. Copy `App/Config/Local.xcconfig.example` to `App/Config/Local.xcconfig`, set `ASKEPT_BUNDLE_IDENTIFIER`, `ASKEPT_DOCUMENT_TYPE`, and `DEVELOPMENT_TEAM`, then inspect the built `Info.plist` for the selected bundle and registered document type. Changing the bundle identifier gives the build a separate app container. Carry any test property into it using a verified copy.
+Choose the permanent bundle identifier and document type identifier before distribution. The [physical-device checklist](REAL_DEVICE_VALIDATION.md) covers setting the identifiers and the Apple Developer team in the ignored `App/Config/Local.xcconfig`, enabling automatic signing for physical iPhone builds, and moving verified test copies between app containers.
 
-With the owner’s Apple Developer team and an App Store Connect record, archive the shared AsKept scheme for a generic iOS device using Release, then validate and distribute the signed build in Xcode Organizer. Confirm the build appears in TestFlight and install it on the devices in the checklist. The unsigned Release archive checks the build path. The app includes a neutral build icon. The owner can replace it with approved artwork before distribution. Signing, upload, and use of a signed build require the owner’s access.
+With the owner’s Apple Developer team and an App Store Connect record, archive the shared AsKept scheme for a generic iOS device using Release, then validate and distribute the signed build in Xcode Organizer. Confirm the build appears in TestFlight and install it on the devices in the checklist. The unsigned Release archive checks the build path. The approved Icon Composer app icon and `.askept` document assets ship in the project. Verify the registered artwork in Finder and Files during physical-device testing. Signing, upload, and use of a signed build require the owner’s access.

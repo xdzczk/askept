@@ -46,7 +46,8 @@ resource limits.
 ## Manifest
 
 The [manifest schema](schemas/manifest.schema.json) defines the JSON types. JSON documents use UTF-8 without a byte-order mark.
-An object must not contain duplicate member names. Compare names after decoding JSON escapes.
+Names and values in JSON strings must be Unicode scalar sequences. A UTF-16 surrogate escape requires a valid pair.
+An object must not contain duplicate member names. Compare scalar sequences after decoding JSON escapes, without normalizing them.
 This applies to both documents, including nested objects and unknown extensions. Separate objects may use the same name.
 These fields are required.
 

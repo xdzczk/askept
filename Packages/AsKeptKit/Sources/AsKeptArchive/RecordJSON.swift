@@ -3,6 +3,16 @@ import CoreFoundation
 import Foundation
 
 enum RecordJSON {
+    struct Decoded {
+        let snapshot: RecordSnapshot
+        let hasEquivalentNames: Bool
+
+        func isFullyUnderstood(_ data: Data) throws -> Bool {
+            guard !hasEquivalentNames else { return false }
+            return JSONText.equal(data, try RecordJSON.encode(snapshot))
+        }
+    }
+
     static let topLevel: Set<String> = [
         "attachments", "components", "contacts", "events", "maintenance_rules", "property", "spaces", "systems", "warranties",
     ]
@@ -22,13 +32,13 @@ enum RecordJSON {
         return JSONText.data(from: object)
     }
 
-    static func decode(_ data: Data) throws -> RecordSnapshot {
-        let parsed = try JSONText.parseUTF8(data)
-        guard let object = dictionary(parsed) else {
+    static func decode(_ data: Data) throws -> Decoded {
+        let parsed = try JSONText.parseDocument(data)
+        guard let object = dictionary(parsed.value) else {
             throw ArchiveError.truncated
         }
         let property = try property(dictionary(object["property"]) ?? [:])
-        return RecordSnapshot(
+        let snapshot = RecordSnapshot(
             property: property,
             spaces: try array(object["spaces"], space),
             systems: try array(object["systems"], system),
@@ -39,12 +49,7 @@ enum RecordJSON {
             warranties: try array(object["warranties"], warranty),
             attachments: try array(object["attachments"], attachment)
         )
-    }
-
-    /// True when encoding the decoded record would keep every JSON value.
-    static func isFullyUnderstood(_ data: Data) -> Bool {
-        guard let snapshot = try? decode(data), let encoded = try? encode(snapshot) else { return false }
-        return JSONText.equal(data, encoded)
+        return Decoded(snapshot: snapshot, hasEquivalentNames: parsed.hasEquivalentNames)
     }
 
     private static func array<T>(_ value: Any?, _ decode: ([String: Any]) throws -> T) throws -> [T] {
@@ -464,8 +469,9 @@ enum RecordJSON {
     }
 
     private static func schedule(_ text: String) throws -> [String: Any] {
-        let object = try JSONText.parseUTF8(Data(text.utf8))
-        guard let schedule = dictionary(object), let type = schedule["type"] as? String, !type.isEmpty else {
+        let parsed = try JSONText.parseDocument(Data(text.utf8))
+        guard !parsed.hasEquivalentNames, let schedule = dictionary(parsed.value),
+              let type = schedule["type"] as? String, !type.isEmpty else {
             throw ArchiveError.invalidRecord
         }
         return schedule
