@@ -1,6 +1,9 @@
 import AsKeptCore
 import AsKeptStore
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 enum SearchDestination: String, CaseIterable, Identifiable {
     case property, space, system, component, event, contact, attachment
@@ -40,7 +43,9 @@ struct SearchView: View {
     @State private var results: [SearchDestination: [SearchHit]] = [:]
     @State private var finishedQuery: String?
     @State private var failed = false
+    #if os(iOS)
     @FocusState private var focused: Bool
+    #endif
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -94,39 +99,38 @@ struct SearchView: View {
         .navigationTitle("Search")
         .recordInlineTitle()
         .task(id: request) { await search(request) }
-        #if os(macOS)
-        .defaultFocus($focused, true)
-        #endif
     }
 
     private var searchBar: some View {
-        HStack(spacing: RecordSpacing.row) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(BrandColor.tertiaryText)
-                .accessibilityHidden(true)
-            TextField("Search this property", text: $request.query)
-                .textFieldStyle(.plain)
-                .accessibilityIdentifier("searchField")
-                .focused($focused)
-                .submitLabel(.search)
-                .onSubmit {
-                    request.submission += 1
-                    #if os(iOS)
-                    focused = false
-                    #endif
+        Group {
+            #if os(macOS)
+            RecordSearchField(query: $request.query) { request.submission += 1 }
+            #else
+                HStack(spacing: RecordSpacing.row) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(BrandColor.tertiaryText)
+                        .accessibilityHidden(true)
+                    TextField("Search this property", text: $request.query)
+                        .textFieldStyle(.plain)
+                        .accessibilityIdentifier("searchField")
+                        .focused($focused)
+                        .submitLabel(.search)
+                        .onSubmit {
+                            request.submission += 1
+                            focused = false
+                        }
+                    if !request.query.isEmpty {
+                        Button("Clear search", systemImage: "xmark.circle.fill") { request.query = "" }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
+                    }
                 }
-            if !request.query.isEmpty {
-                Button("Clear search", systemImage: "xmark.circle.fill") { request.query = "" }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-            }
+                .padding(.horizontal, RecordSpacing.label)
+                .padding(.vertical, RecordSpacing.row)
+                .frame(minHeight: 44)
+                .background(BrandColor.secondaryBackground, in: RoundedRectangle(cornerRadius: RecordSpacing.thumbnailRadius))
+            #endif
         }
-        .padding(.horizontal, RecordSpacing.label)
-        .padding(.vertical, RecordSpacing.row)
-        #if os(iOS)
-        .frame(minHeight: 44)
-        #endif
-        .background(BrandColor.secondaryBackground, in: RoundedRectangle(cornerRadius: RecordSpacing.thumbnailRadius))
         .frame(maxWidth: 720)
         .padding(.horizontal, RecordSpacing.section)
         .padding(.vertical, RecordSpacing.row)
@@ -181,3 +185,56 @@ struct SearchView: View {
         var submission = 0
     }
 }
+
+#if os(macOS)
+/// Own the native field editor when this search destination is mounted in the split view.
+private struct RecordSearchField: NSViewRepresentable {
+    @Binding var query: String
+    let submit: () -> Void
+
+    func makeNSView(context: Context) -> NSSearchField {
+        let field = SearchField()
+        field.placeholderString = String(localized: "Search this property")
+        field.setAccessibilityIdentifier("searchField")
+        field.setAccessibilityLabel(String(localized: "Search this property"))
+        field.delegate = context.coordinator
+        field.sendsWholeSearchString = true
+        field.target = context.coordinator
+        field.action = #selector(Coordinator.didSubmit(_:))
+        return field
+    }
+
+    func updateNSView(_ field: NSSearchField, context: Context) {
+        context.coordinator.parent = self
+        if field.stringValue != query { field.stringValue = query }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    private final class SearchField: NSSearchField {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            Task { @MainActor [weak self] in
+                guard let self, let window else { return }
+                window.makeFirstResponder(self)
+            }
+        }
+    }
+
+    final class Coordinator: NSObject, NSSearchFieldDelegate {
+        var parent: RecordSearchField
+
+        init(parent: RecordSearchField) { self.parent = parent }
+
+        func controlTextDidChange(_ notification: Notification) {
+            guard let field = notification.object as? NSSearchField else { return }
+            parent.query = field.stringValue
+        }
+
+        @objc func didSubmit(_ field: NSSearchField) {
+            parent.query = field.stringValue
+            parent.submit()
+        }
+    }
+}
+#endif

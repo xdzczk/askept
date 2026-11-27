@@ -86,7 +86,7 @@ final class SmokeTests: XCTestCase {
         let app = launch()
         tap("exploreSample", in: app)
         open("Search", icon: "magnifyingglass", in: app)
-        let query = app.textFields["searchField"]
+        let query = element("searchField", in: app)
         enter("Comfo", in: query)
         tap("search-result-component", in: app)
         XCTAssertTrue(element("componentIdentity", in: app).waitForExistence(timeout: 6))
@@ -157,7 +157,7 @@ final class SmokeTests: XCTestCase {
         capture("documents", in: app)
 
         reviewDestination("Search", icon: "magnifyingglass", in: app)
-        let search = app.textFields["searchField"]
+        let search = element("searchField", in: app)
         enter("Comfo", in: search)
         XCTAssertTrue(element("search-result-component", in: app).waitForExistence(timeout: 10))
         #if os(iOS)
@@ -177,6 +177,25 @@ final class SmokeTests: XCTestCase {
         capture("property-dark", in: app)
         #endif
     }
+
+    #if os(macOS)
+    func testLibraryWindowsKeepIndependentDestinations() {
+        let app = launch()
+        tap("exploreSample", in: app)
+        XCTAssertTrue(element("nowPropertyHeading", in: app).waitForExistence(timeout: 12))
+        let original = libraryWindow(in: app)
+        let originalID = original.identifier
+        open("Timeline", icon: "clock", in: app)
+        XCTAssertTrue(original.descendants(matching: .any).matching(identifier: "logEvent").firstMatch.exists)
+        foreground(app)
+        app.typeKey("n", modifierFlags: .command)
+        let second = libraryWindows(in: app).matching(NSPredicate(format: "identifier != %@", originalID)).firstMatch
+        XCTAssertTrue(second.waitForExistence(timeout: 10), "The native New Window command did not open a second library window")
+        XCTAssertTrue(second.descendants(matching: .any).matching(identifier: "nowPropertyHeading").firstMatch.waitForExistence(timeout: 12))
+        let first = libraryWindows(in: app).matching(identifier: originalID).firstMatch
+        XCTAssertTrue(first.descendants(matching: .any).matching(identifier: "logEvent").firstMatch.exists)
+    }
+    #endif
 
     #if os(iOS)
     func testIPadPropertyOverview() throws {
@@ -260,11 +279,15 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5), "The test app could not become foreground")
     }
 
-    private func libraryWindow(in app: XCUIApplication) -> XCUIElement {
+    private func libraryWindows(in app: XCUIApplication) -> XCUIElementQuery {
         // macOS can expose the library window as a dialog while it is inactive.
         app.children(matching: .any).matching(NSPredicate(
             format: "identifier BEGINSWITH %@", "library-AppWindow-"
-        )).firstMatch
+        ))
+    }
+
+    private func libraryWindow(in app: XCUIApplication) -> XCUIElement {
+        libraryWindows(in: app).firstMatch
     }
     #endif
 

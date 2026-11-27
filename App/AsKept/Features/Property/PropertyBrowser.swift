@@ -99,25 +99,28 @@ struct PropertyBrowser: View {
                 ? AnyLayout(HStackLayout(alignment: .top, spacing: RecordSpacing.label))
                 : AnyLayout(VStackLayout(alignment: .leading, spacing: RecordSpacing.row))
             layout {
-                if !summary.needsAttention.isEmpty {
-                    let count = summary.needsAttention.count
-                    summaryPanel("Needs attention", icon: "clock.badge.exclamationmark", tint: BrandColor.warning) {
-                        Text(count == 1 ? "1 scheduled item needs attention" : "\(count) scheduled items need attention")
-                    }
-                } else if summary.isAllClear {
-                    summaryPanel("All clear", icon: "checkmark.circle", tint: BrandColor.positive) {
-                        Text("Nothing is due in this maintenance summary.")
-                    }
-                } else if !summary.expiringWarranties.isEmpty {
-                    summaryPanel("Expiring warranties", icon: "doc.badge.clock", tint: BrandColor.warning) {
-                        let count = summary.expiringWarranties.count
-                        Text(count == 1 ? "1 warranty is expiring" : "\(count) warranties are expiring")
-                    }
-                } else {
-                    summaryPanel("Maintenance", icon: "calendar", tint: BrandColor.accent) {
-                        Text("No work due now")
+                Group {
+                    if !summary.needsAttention.isEmpty {
+                        let count = summary.needsAttention.count
+                        summaryPanel("Needs attention", icon: "clock.badge.exclamationmark", tint: BrandColor.warning) {
+                            Text(count == 1 ? "1 scheduled item needs attention" : "\(count) scheduled items need attention")
+                        }
+                    } else if summary.isAllClear {
+                        summaryPanel("All clear", icon: "checkmark.circle", tint: BrandColor.positive) {
+                            Text("Nothing is due in this maintenance summary.")
+                        }
+                    } else if !summary.expiringWarranties.isEmpty {
+                        summaryPanel("Expiring warranties", icon: "doc.badge.clock", tint: BrandColor.warning) {
+                            let count = summary.expiringWarranties.count
+                            Text(count == 1 ? "1 warranty is expiring" : "\(count) warranties are expiring")
+                        }
+                    } else {
+                        summaryPanel("Maintenance", icon: "calendar", tint: BrandColor.accent) {
+                            Text("No work due now")
+                        }
                     }
                 }
+                .accessibilityIdentifier("dossierMaintenance")
                 if let next = summary.comingUp.first {
                     NavigationLink {
                         RuleDetail(property: property, id: next.ruleID)
@@ -131,7 +134,6 @@ struct PropertyBrowser: View {
                     .accessibilityIdentifier("dossierNextMaintenance")
                 }
             }
-            .accessibilityIdentifier("dossierMaintenance")
         } else {
             summaryPanel("Maintenance summary unavailable", icon: "calendar.badge.exclamationmark", tint: BrandColor.warning) {
                 Text("Some maintenance dates could not be evaluated.")
