@@ -46,6 +46,8 @@ diff -u iphone.json mac.json
 - [ ] If practical, reproduce low storage during plain export, encrypted export, decryption, and restore. Verify that a confirmed destination retains its original bytes if writing fails and that no incomplete copy appears.
 - [ ] Interrupt a large import before installation, then relaunch. Verify that the original record still opens and that stale staging is reclaimed on startup after its 24-hour grace period. For an interruption after replacement commits, verify that the complete replacement opens before and after cleanup.
 - [ ] Import the held forward-compatibility fixture and relaunch. Check that its documents remain available for export and that maintenance guidance and notifications stay silent. Test whole-record deletion on disposable held and newer-schema records, including cancellation of the confirmation.
+- [ ] Open a disposable library with one unreadable database and one healthy property. Switch between them, confirm the unavailable record offers Retry and recovery guidance, and verify the healthy record and its reminders still work. Restore the damaged fixture from a known copy and retry. Check that removing an unavailable local record requires confirmation and leaves external copies intact.
+- [ ] On Mac, open a restore collision in one window and make a journal edit in another. Choose Replace from the old prompt. Verify that the latest local history is still present and review the refreshed collision before making another choice.
 
 ## Release gate
 

@@ -55,13 +55,15 @@ Settings holds reminders for this device, verification, a sample property, and e
 
 A copy with unfamiliar structure opens read-only and retains the original documents and blobs for re-export. A held record gives no maintenance guidance or reminders. When an updated reader understands the copy, it rebuilds the editable record on launch.
 
+If a local database is missing or unreadable, its property is listed under Unavailable. Other properties still open. AsKept can retry the affected property after it is recovered, and a verified copy can be restored as a separate property. If the local record changes during a restore decision, AsKept asks you to review it again before replacing it.
+
 ## Status
 
 The V1 workflows are implemented for local testing. The exchange format remains a draft.
 
 - **M7 Documents** includes original file intake, shared links, editable metadata, Quick Look, and disposable thumbnails. Physical camera, file-provider, and preview checks remain on the release checklist.
 - **M8 and M11 copies** have automated coverage for staged restore, held recovery, ZIP64, and age interoperability. The physical iPhone-to-Mac restore and age memory-pressure checks are pending.
-- **M10 release hardening** has automated, hosted, and manual gates. The release still requires a signed TestFlight build and two weeks of real-house use without a data fix.
+- **M10 release hardening** includes realistic Store write benchmarks and regression tests for unavailable properties and stale restore attempts. Hosted CI and the physical-device checklist remain separate from local test results. Release requires a signed TestFlight build and two weeks of real-house use without a data fix.
 
 The bundle identifier and document type in `App/Config/Base.xcconfig` are provisional. The owner can set both in the git-ignored `App/Config/Local.xcconfig`. [V1 status and release setup](docs/V1_STATUS.md) · [Real-device checklist](docs/REAL_DEVICE_VALIDATION.md)
 
