@@ -120,6 +120,6 @@ The package remains in Swift 6 language mode and builds without Apple frameworks
 
 ## Release identifiers and TestFlight
 
-Choose the permanent bundle identifier and document type identifier before distribution. Copy `App/Config/Local.xcconfig.example` to `App/Config/Local.xcconfig`, set `ASKEPT_BUNDLE_IDENTIFIER`, `ASKEPT_DOCUMENT_TYPE`, and `DEVELOPMENT_TEAM`, then inspect the built `Info.plist` for the selected bundle and registered document type. Changing the bundle identifier gives the build a separate app container. Carry any test property into it using a verified copy.
+Choose the permanent bundle identifier and document type identifier before distribution. The [physical-device checklist](REAL_DEVICE_VALIDATION.md) covers setting the identifiers and the Apple Developer team in the ignored `App/Config/Local.xcconfig`, enabling automatic signing for physical iPhone builds, and moving verified test copies between app containers.
 
 With the owner’s Apple Developer team and an App Store Connect record, archive the shared AsKept scheme for a generic iOS device using Release, then validate and distribute the signed build in Xcode Organizer. Confirm the build appears in TestFlight and install it on the devices in the checklist. The unsigned Release archive checks the build path. The app includes a neutral build icon. The owner can replace it with approved artwork before distribution. Signing, upload, and use of a signed build require the owner’s access.

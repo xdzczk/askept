@@ -2,3 +2,6 @@
 // ASKEPT_BUNDLE_IDENTIFIER = com.example.askept
 // ASKEPT_DOCUMENT_TYPE = com.example.askept.record
 // DEVELOPMENT_TEAM = ABCDE12345
+// Enable automatic signing for physical iPhone builds with your Xcode account.
+// CODE_SIGN_STYLE[sdk=iphoneos*] = Automatic
+// CODE_SIGN_IDENTITY[sdk=iphoneos*] = Apple Development

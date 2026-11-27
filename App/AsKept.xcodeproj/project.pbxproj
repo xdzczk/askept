@@ -389,10 +389,7 @@
 		A5CE00000000000000000073 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_IDENTITY = "-";
-				CODE_SIGN_STYLE = Manual;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = AsKept/AsKept.entitlements;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -421,11 +418,8 @@
 		A5CE00000000000000000074 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_IDENTITY = "-";
-				CODE_SIGN_STYLE = Manual;
 				CURRENT_PROJECT_VERSION = 1;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = AsKept/AsKept.entitlements;
-				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AsKept/Info.plist;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
