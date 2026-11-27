@@ -109,8 +109,10 @@ struct SplitShell: View {
             Section {
                 AsKeptSignature()
                     .padding(.vertical, RecordSpacing.row)
-                Picker("Property", selection: Bindable(library).selectedID) {
+                Picker(selection: Bindable(library).selectedID) {
                     RecordPickerOptions(records: library.records)
+                } label: {
+                    Text("Property").foregroundStyle(BrandColor.primaryText)
                 }
                 .accessibilityIdentifier("propertySwitcher")
             }
@@ -124,17 +126,21 @@ struct SplitShell: View {
             }
             if let property {
                 if !property.systems.isEmpty {
-                    Section("Systems") {
+                    Section {
                         ForEach(property.systems) { system in
-                            NavigationLink(value: SidebarDestination.system(system.id)) { Text(system.name) }
+                            sidebarLink(.system(system.id)) { Text(system.name) }
                         }
+                    } header: {
+                        Text("Systems").foregroundStyle(BrandColor.secondaryText)
                     }
                 }
                 if !property.spaces.isEmpty {
-                    Section("Spaces") {
+                    Section {
                         ForEach(property.spaces) { space in
-                            NavigationLink(value: SidebarDestination.space(space.id)) { Text(space.name) }
+                            sidebarLink(.space(space.id)) { Text(space.name) }
                         }
+                    } header: {
+                        Text("Spaces").foregroundStyle(BrandColor.secondaryText)
                     }
                 }
             }
@@ -145,10 +151,31 @@ struct SplitShell: View {
     }
 
     private func item(_ destination: SidebarDestination, _ title: LocalizedStringKey, icon: String) -> some View {
-        NavigationLink(value: destination) {
-            Label(title, systemImage: icon)
+        sidebarLink(destination) {
+            Label {
+                Text(title)
+            } icon: {
+                Image(systemName: icon)
+                    #if os(macOS)
+                    .foregroundStyle(BrandColor.secondaryText)
+                    #endif
+            }
         }
         .accessibilityIdentifier("sidebar-\(icon)")
+    }
+
+    private func sidebarLink<Title: View>(
+        _ destination: SidebarDestination, @ViewBuilder title: () -> Title
+    ) -> some View {
+        NavigationLink(value: destination) {
+            title()
+                #if os(macOS)
+                .foregroundStyle(BrandColor.primaryText)
+                #endif
+        }
+        #if os(macOS)
+        .listRowBackground(selected == destination ? BrandColor.selection : .clear)
+        #endif
     }
 
     @ViewBuilder

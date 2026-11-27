@@ -5,7 +5,9 @@ struct NowView: View {
     let property: PropertyScreenModel?
     let needsNewerApp: Bool
     var openSettings: () -> Void = {}
+    #if os(iOS)
     @State private var logging = false
+    #endif
     @AppStorage(ExportLog.revisionKey) private var exportRevision = 0
 
     var body: some View {
@@ -41,6 +43,7 @@ struct NowView: View {
             }
         }
         .navigationTitle("Now")
+        #if os(iOS)
         .toolbar {
             if property?.canEdit == true {
                 ToolbarItem(placement: .primaryAction) {
@@ -54,6 +57,7 @@ struct NowView: View {
                           attachingAfterSave: true, save: { try await property.logEvent($0) })
             }
         }
+        #endif
     }
 
     private func overview(_ property: PropertyScreenModel, snapshot: RecordSnapshot, summary: NowSummary, today: CivilDate) -> some View {
