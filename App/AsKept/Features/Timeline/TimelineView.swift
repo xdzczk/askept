@@ -17,6 +17,7 @@ struct TimelineView: View {
             }
         }
         .navigationTitle("Timeline")
+        .recordInlineTitle()
         .accessibilityIdentifier("timeline")
     }
 
@@ -26,62 +27,74 @@ struct TimelineView: View {
             total + year.months.reduce(0) { $0 + $1.entries.count }
         }
         let kinds = Set(EventEntry.kinds).union(property.snapshot?.events.map { $0.kind.rawValue } ?? []).sorted()
+        let documents = eventDocuments(property.snapshot?.attachments ?? [])
         return List {
-            Section {
-                Picker("Kind", selection: $kind) {
-                    Text("All kinds").tag("")
-                    ForEach(kinds, id: \.self) { item in
-                        Text(Vocabulary(item).map(EventEntry.label) ?? item).tag(item)
-                    }
-                }
-                Picker("Subject", selection: $subject) {
-                    Text("Everything").tag(SubjectChoice.everything)
-                    Text("The property").tag(SubjectChoice.property)
-                    ForEach(property.spaces) { space in
-                        Text(space.name).tag(SubjectChoice.space(space.id))
-                    }
-                    ForEach(property.systems) { system in
-                        Text(system.name).tag(SubjectChoice.system(system.id))
-                    }
-                    ForEach(property.components) { component in
-                        Text(component.name).tag(SubjectChoice.component(component.id))
-                    }
-                }
-                if property.canEdit {
-                    Button("Log an event") { composing = true }
-                        .accessibilityIdentifier("logEvent")
-                }
-            }
+            let filters = activeFilters(property)
+            if !filters.isEmpty { RecordFilterSummary(filters: filters, clear: clearFilters) }
             if years.isEmpty {
                 Section {
-                    Text("Nothing is recorded for this filter.")
+                    ContentUnavailableView("No matching events", systemImage: "clock",
+                                           description: Text("Nothing is recorded for this filter."))
+                        .recordHeadingRow()
                 }
             }
             ForEach(years, id: \.year) { year in
-                Section(String(year.year)) {
+                Section {
                     ForEach(year.months, id: \.heading) { month in
-                        if month.undatedWithinYear {
+                        if month.undatedWithinYear || year.months.count > 1 {
                             Text(RecordDate.heading(month))
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        } else if year.months.count > 1 || month.undatedWithinYear {
-                            Text(RecordDate.heading(month))
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(BrandColor.secondaryText)
+                                .accessibilityAddTraits(.isHeader)
+                                .recordRowSurface()
                         }
                         ForEach(month.entries, id: \.event.id) { entry in
                             NavigationLink {
                                 EventDetail(property: property, id: entry.event.id)
                             } label: {
-                                EventRow(event: entry.event, property: property)
+                                EventRow(event: entry.event, property: property, attachment: documents[entry.event.id])
                             }
                             .accessibilityIdentifier("timeline-\(entry.event.id.rawValue)")
+                            .recordRowSurface()
                         }
                     }
+                } header: {
+                    RecordSectionHeading(title: Text(String(year.year)))
                 }
             }
             if count > limit {
                 Button("Show older history") { limit += 100 }
+            }
+        }
+        .recordList()
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu("Filter timeline", systemImage: "line.3.horizontal.decrease") {
+                    Picker("Kind", selection: $kind) {
+                        Text("All kinds").tag("")
+                        ForEach(kinds, id: \.self) { item in
+                            Text(Vocabulary(item).map(EventEntry.label) ?? item).tag(item)
+                        }
+                    }
+                    Picker("Subject", selection: $subject) {
+                        Text("Everything").tag(SubjectChoice.everything)
+                        Text("The property").tag(SubjectChoice.property)
+                        ForEach(property.spaces) { space in Text(space.name).tag(SubjectChoice.space(space.id)) }
+                        ForEach(property.systems) { system in Text(system.name).tag(SubjectChoice.system(system.id)) }
+                        ForEach(property.components) { component in Text(component.name).tag(SubjectChoice.component(component.id)) }
+                    }
+                    if !activeFilters(property).isEmpty { Button("Clear filters", action: clearFilters) }
+                }
+                .accessibilityIdentifier("timelineFilters")
+            }
+            if property.canEdit {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Log an event", systemImage: "plus") { composing = true }
+                        .accessibilityIdentifier("logEvent")
+                        #if os(macOS)
+                        .keyboardShortcut("l")
+                        #endif
+                }
             }
         }
         .onChange(of: kind) { limit = 100 }
@@ -95,6 +108,29 @@ struct TimelineView: View {
                 save: { try await property.logEvent($0) }
             )
         }
+    }
+
+    private func activeFilters(_ property: PropertyScreenModel) -> [String] {
+        [kind.isEmpty ? nil : Vocabulary(kind).map(EventEntry.label) ?? kind, subject.ref.map(property.subjectTitle)]
+            .compactMap { $0 }
+    }
+
+    private func clearFilters() {
+        kind = ""
+        subject = .everything
+    }
+
+    private func eventDocuments(_ attachments: [Attachment]) -> [EntityID: Attachment] {
+        var result: [EntityID: Attachment] = [:]
+        for attachment in attachments {
+            for link in attachment.links {
+                guard case .event(let id) = link.target else { continue }
+                if result[id] == nil || (result[id]?.kind != .AttachmentKind.photo && attachment.kind == .AttachmentKind.photo) {
+                    result[id] = attachment
+                }
+            }
+        }
+        return result
     }
 }
 
@@ -229,6 +265,7 @@ struct EventForm: View {
                 Button("Delete event…", role: .destructive) { confirmingDeletion = true }
             }
         }
+        .recordForm()
         .disabled(working)
         .navigationTitle(title)
         .toolbar {

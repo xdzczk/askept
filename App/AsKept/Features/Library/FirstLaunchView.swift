@@ -9,34 +9,46 @@ struct FirstLaunchView: View {
     @State private var message: String?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("AsKept").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                    Text("The living record of your home.").font(.title2)
-                    Text("Everything your home contains. Everything that happened to it. Everything it needs next.")
-                        .foregroundStyle(.secondary)
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(alignment: .leading, spacing: RecordSpacing.page) {
+                    VStack(alignment: .leading, spacing: RecordSpacing.label) {
+                        AsKeptSignature(prominent: true)
+                        Text("The living record of your home.")
+                            .font(.title2.weight(.medium))
+                            .foregroundStyle(BrandColor.primaryText)
+                        Rectangle()
+                            .fill(BrandColor.detail)
+                            .frame(width: 36, height: 2)
+                            .accessibilityHidden(true)
+                        Text("Your property. Its history. Your records.")
+                            .foregroundStyle(BrandColor.secondaryText)
+                    }
+                    VStack(alignment: .leading, spacing: RecordSpacing.row) {
+                        launchAction("Create a property", icon: "plus") { creating = true }
+                            .accessibilityIdentifier("createProperty")
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                            .keyboardShortcut(.defaultAction)
+                        launchAction("Restore an .askept copy", icon: "arrow.down.doc", action: restoreCopy)
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("restoreArchive")
+                        launchAction("Explore sample property", icon: "house", action: explore)
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("exploreSample")
+                        if loadingSample { ProgressView("Opening sample property") }
+                    }
+                    .controlSize(.large)
+                    .frame(maxWidth: 322, alignment: .leading)
+                    .disabled(loadingSample)
+                    Text("Your record stays on this device.")
+                        .font(.subheadline)
+                        .foregroundStyle(BrandColor.secondaryText)
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Your record stays on this device.").font(.headline)
-                    Text("There is no account and no cloud database.").foregroundStyle(.secondary)
-                }
-                VStack(alignment: .leading, spacing: 12) {
-                    Button("Create a property") { creating = true }
-                        .accessibilityIdentifier("createProperty")
-                        .buttonStyle(.borderedProminent)
-                        .keyboardShortcut(.defaultAction)
-                    Button("Restore an .askept copy", action: restoreCopy)
-                        .accessibilityIdentifier("restoreArchive")
-                    Button("Explore sample property") { explore() }
-                        .accessibilityIdentifier("exploreSample")
-                    if loadingSample { ProgressView("Opening sample property") }
-                }
-                .disabled(loadingSample)
+                .frame(maxWidth: 480, alignment: .leading)
+                .padding(RecordSpacing.page)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
             }
-            .frame(maxWidth: 500, alignment: .leading)
-            .padding(32)
-            .frame(maxWidth: .infinity, alignment: .center)
         }
         .sheet(isPresented: $creating) {
             NewPropertyForm(library: library)
@@ -44,6 +56,15 @@ struct FirstLaunchView: View {
         .alert("Could not open sample property", isPresented: $message.isPresent) {
             Button("OK", role: .cancel) {}
         } message: { Text(message ?? "") }
+    }
+
+    private func launchAction(_ title: LocalizedStringKey, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .multilineTextAlignment(.leading)
+                .padding(.vertical, RecordSpacing.tight)
+        }
     }
 
     private func explore() {
@@ -93,6 +114,7 @@ struct PropertyForm: View {
                     TextField("Default currency code", text: $draft.currencyCode)
                 }
             }
+            .recordForm()
             .disabled(working)
             .navigationTitle(title)
             .toolbar {

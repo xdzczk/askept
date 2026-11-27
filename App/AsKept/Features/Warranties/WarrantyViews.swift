@@ -103,6 +103,7 @@ struct WarrantyDetail: View {
                     }
                 }
             }
+            .recordList()
             .disabled(working)
             .navigationTitle(warranty.provider ?? String(localized: "Warranty"))
             .toolbar {
@@ -161,6 +162,7 @@ private struct WarrantyForm: View {
                 Section("Start date (optional)") { PartialDateFields(draft: $draft.start) }
                 Section("End date (optional)") { PartialDateFields(draft: $draft.end) }
             }
+            .recordForm()
             .disabled(working)
             .navigationTitle(title)
             .toolbar {

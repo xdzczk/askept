@@ -61,7 +61,7 @@ diff -u iphone.json mac.json
 ## Before public V1 release
 
 - [ ] Complete the physical-device checks above. Record evidence for large documents, low storage and interruption recovery, work-factor-18 performance and memory pressure on the lowest-memory supported iPhone, and accessibility on both platforms.
-- [ ] Apply the final branding. Verify the selected identifiers, signing team, and App Store Connect app record. Archive the shared AsKept scheme in Release for a generic iOS device, validate and distribute the signed build in Xcode Organizer, and confirm the build is available in TestFlight.
+- [ ] Verify the compiled Floor Plan app icon and the registered `.askept` document icon in Finder and Files. Check the selected identifiers, signing team, and App Store Connect app record. Archive the shared AsKept scheme in Release for a generic iOS device, validate and distribute the signed build in Xcode Organizer, and confirm the build is available in TestFlight.
 - [ ] Enter the actual home, including its history and real documents, and use the signed build for two weeks without a data fix. Record which device held the working record, how early windows fit the work, and where shared invoices called for grouped jobs. Resolve defects found in use and retest the affected checks.
 - [ ] Review the TestFlight description against the local-library and manual copy wording in the app and README. Record the signed build number and the results of the checklist before closing the release gate.
 

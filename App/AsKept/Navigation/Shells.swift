@@ -84,7 +84,7 @@ struct SplitShell: View {
         }
         .toolbar {
             #if os(macOS)
-            if property?.canEdit == true {
+            if property?.canEdit == true && selected != .timeline {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Log an event", systemImage: "plus", action: logEvent)
                         .keyboardShortcut("l")
@@ -107,8 +107,12 @@ struct SplitShell: View {
     private var sidebar: some View {
         List(selection: $selected) {
             Section {
-                Picker("Property", selection: Bindable(library).selectedID) {
+                AsKeptSignature()
+                    .padding(.vertical, RecordSpacing.tight)
+                Picker(selection: Bindable(library).selectedID) {
                     RecordPickerOptions(records: library.records)
+                } label: {
+                    Text("Property").foregroundStyle(BrandColor.primaryText)
                 }
                 .accessibilityIdentifier("propertySwitcher")
             }
@@ -122,30 +126,60 @@ struct SplitShell: View {
             }
             if let property {
                 if !property.systems.isEmpty {
-                    Section("Systems") {
+                    Section {
                         ForEach(property.systems) { system in
-                            NavigationLink(value: SidebarDestination.system(system.id)) { Text(system.name) }
+                            sidebarLink(.system(system.id)) { Text(system.name) }
                         }
+                    } header: {
+                        Text("Systems").foregroundStyle(BrandColor.secondaryText)
                     }
                 }
                 if !property.spaces.isEmpty {
-                    Section("Spaces") {
+                    Section {
                         ForEach(property.spaces) { space in
-                            NavigationLink(value: SidebarDestination.space(space.id)) { Text(space.name) }
+                            sidebarLink(.space(space.id)) { Text(space.name) }
                         }
+                    } header: {
+                        Text("Spaces").foregroundStyle(BrandColor.secondaryText)
                     }
                 }
             }
         }
         .listStyle(.sidebar)
         .navigationTitle("AsKept")
+        #if os(macOS)
+        .navigationSplitViewColumnWidth(min: 224, ideal: 246, max: 310)
+        #else
+        .navigationSplitViewColumnWidth(min: 200, ideal: 232, max: 310)
+        #endif
     }
 
     private func item(_ destination: SidebarDestination, _ title: LocalizedStringKey, icon: String) -> some View {
-        NavigationLink(value: destination) {
-            Label(title, systemImage: icon)
+        sidebarLink(destination) {
+            Label {
+                Text(title)
+            } icon: {
+                Image(systemName: icon)
+                    #if os(macOS)
+                    .foregroundStyle(BrandColor.secondaryText)
+                    #endif
+            }
         }
         .accessibilityIdentifier("sidebar-\(icon)")
+    }
+
+    private func sidebarLink<Title: View>(
+        _ destination: SidebarDestination, @ViewBuilder title: () -> Title
+    ) -> some View {
+        NavigationLink(value: destination) {
+            title()
+                #if os(macOS)
+                .foregroundStyle(BrandColor.primaryText)
+                #endif
+        }
+        #if os(macOS)
+        .listRowBackground(selected == destination ? BrandColor.selection : .clear)
+        #endif
     }
 
     @ViewBuilder

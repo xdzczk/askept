@@ -5,7 +5,9 @@ struct NowView: View {
     let property: PropertyScreenModel?
     let needsNewerApp: Bool
     var openSettings: () -> Void = {}
+    #if os(iOS)
     @State private var logging = false
+    #endif
     @AppStorage(ExportLog.revisionKey) private var exportRevision = 0
 
     var body: some View {
@@ -15,10 +17,18 @@ struct NowView: View {
             } else if let property, let snapshot = property.snapshot {
                 if property.isHeld {
                     List {
-                        Text(Phrasing.heldMaintenanceNotice)
-                            .accessibilityIdentifier("heldMaintenanceNotice")
+                        HStack(alignment: .top, spacing: RecordSpacing.row) {
+                            Image(systemName: "lock.circle")
+                                .foregroundStyle(BrandColor.warning)
+                                .accessibilityHidden(true)
+                            Text(Phrasing.heldMaintenanceNotice)
+                                .accessibilityIdentifier("heldMaintenanceNotice")
+                        }
+                        .recordRowSurface()
+                        identity(snapshot, today: nil)
                         if let today = property.today() { copyReminder(snapshot, today: today) }
                     }
+                    .recordList()
                 } else if let summary = property.summaryForToday(), let today = property.today() {
                     overview(property, snapshot: snapshot, summary: summary, today: today)
                 } else {
@@ -33,6 +43,8 @@ struct NowView: View {
             }
         }
         .navigationTitle("Now")
+        .recordInlineTitle()
+        #if os(iOS)
         .toolbar {
             if property?.canEdit == true {
                 ToolbarItem(placement: .primaryAction) {
@@ -46,24 +58,24 @@ struct NowView: View {
                           attachingAfterSave: true, save: { try await property.logEvent($0) })
             }
         }
+        #endif
     }
 
     private func overview(_ property: PropertyScreenModel, snapshot: RecordSnapshot, summary: NowSummary, today: CivilDate) -> some View {
         List {
-            Section {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(snapshot.property.name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    Text(RecordDate.label(.day(today))).foregroundStyle(.secondary)
-                }
-                if summary.isAllClear {
-                    Label("All clear", systemImage: "checkmark.circle").font(.headline)
+            identity(snapshot, today: today)
+            if summary.isAllClear {
+                Section {
+                    RecordStatus(title: Text("All clear"), icon: "checkmark.circle.fill", color: BrandColor.positive)
+                        .recordRowSurface()
                     if snapshot.maintenanceRules.isEmpty && snapshot.warranties.isEmpty {
                         Text("Maintenance and warranty dates will appear here as you add them.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(BrandColor.secondaryText)
+                            .recordRowSurface()
                     }
                 }
             }
-            items("Needs attention", summary.needsAttention, property: property)
+            items("Needs attention", summary.needsAttention, property: property, actionable: true)
             items("Coming up", summary.comingUp, property: property)
             if !summary.expiringWarranties.isEmpty {
                 Section("Expiring warranties") {
@@ -73,41 +85,74 @@ struct NowView: View {
                             NavigationLink {
                                 WarrantyDetail(property: property, id: warranty.id)
                             } label: {
-                                VStack(alignment: .leading) {
-                                    Text(property.subjectTitle(.component(warranty.componentID)))
+                                RecordRow(title: Text(property.subjectTitle(.component(warranty.componentID)))) {
                                     Text("\(warranty.provider ?? String(localized: "Warranty")) ends \(RecordDate.label(date))")
-                                        .font(.subheadline).foregroundStyle(.secondary)
                                 }
                             }
+                            .recordRowSurface()
                         }
                     }
                 }
             }
             if summary.hasUnsupportedRule {
-                Label("Some maintenance dates could not be evaluated.", systemImage: "exclamationmark.circle")
+                RecordStatus(title: Text("Some maintenance dates could not be evaluated."),
+                             icon: "exclamationmark.circle", color: BrandColor.warning)
+                    .recordRowSurface()
             }
             copyReminder(snapshot, today: today)
+            #if os(macOS)
+            RecentHistory(property: property)
+            #endif
         }
+        .recordList()
+    }
+
+    private func identity(_ snapshot: RecordSnapshot, today: CivilDate?) -> some View {
+        RecordHeading(title: snapshot.property.name, compact: true) {
+            if let today { Text(RecordDate.label(.day(today))) }
+        }
+        .accessibilityIdentifier("nowPropertyHeading")
+        .recordHeadingRow()
     }
 
     @ViewBuilder
-    private func items(_ title: LocalizedStringKey, _ rows: [NowItem], property: PropertyScreenModel) -> some View {
+    private func items(
+        _ title: LocalizedStringKey, _ rows: [NowItem], property: PropertyScreenModel, actionable: Bool = false
+    ) -> some View {
         if !rows.isEmpty {
-            Section(title) {
+            Section {
                 ForEach(rows, id: \.ruleID) { item in
-                    VStack(alignment: .leading, spacing: 8) {
+                    let tint = actionable || item.phase == .dueSoon ? BrandColor.warning : BrandColor.accent
+                    let icon = actionable ? "clock.badge.exclamationmark" : "calendar"
+                    let rule = property.snapshot?.maintenanceRules.first(where: { $0.id == item.ruleID })
+                    VStack(alignment: .leading, spacing: RecordSpacing.tight) {
                         NavigationLink {
                             RuleDetail(property: property, id: item.ruleID)
                         } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(item.title).font(.headline)
-                                Text(MaintenancePhrasing.status(item.phase, occurrence: item.occurrence))
-                                    .font(.subheadline).foregroundStyle(.secondary)
+                            HStack(alignment: .top, spacing: RecordSpacing.label) {
+                                Image(systemName: icon)
+                                    .foregroundStyle(tint)
+                                    .accessibilityHidden(true)
+                                    .padding(.top, RecordSpacing.tight)
+                                RecordRow(title: Text(item.title)) {
+                                    Text(MaintenancePhrasing.status(item.phase, occurrence: item.occurrence))
+                                        .foregroundStyle(tint)
+                                    if let rule, rule.subject != .property {
+                                        Text(property.subjectTitle(rule.subject))
+                                            .font(.caption).foregroundStyle(BrandColor.tertiaryText)
+                                    }
+                                }
                             }
                         }
-                        MaintenanceActions(property: property, ruleID: item.ruleID)
+                        if actionable {
+                            MaintenanceActions(property: property, ruleID: item.ruleID, secondarySkip: true)
+                                .padding(.bottom, RecordSpacing.tight)
+                        }
                     }
+                    .recordRowSurface()
                 }
+            } header: {
+                RecordSectionHeading(title: Text(title))
             }
         }
     }
@@ -116,10 +161,12 @@ struct NowView: View {
     private func copyReminder(_ snapshot: RecordSnapshot, today: CivilDate) -> some View {
         if copyIsDue(snapshot, today: today, revision: exportRevision) {
             Section("Copies") {
-                Label("Make a fresh copy of this property", systemImage: "externaldrive")
-                Text("It has been at least 90 days since this property was created or last exported here.")
-                    .font(.subheadline).foregroundStyle(.secondary)
-                Button("Open copy settings", action: openSettings)
+                RecordRow(title: Text("Make a fresh copy of this property")) {
+                    Text("It has been at least 90 days since this property was created or last exported here.")
+                }
+                .recordRowSurface()
+                Button("Open copy settings", systemImage: "externaldrive", action: openSettings)
+                    .recordRowSurface()
             }
         }
     }

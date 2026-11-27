@@ -9,6 +9,8 @@
 		<dict>
 			<key>CFBundleTypeName</key>
 			<string>AsKept record</string>
+			<key>CFBundleTypeIconFile</key>
+			<string>AsKeptRecord.icns</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>LSHandlerRank</key>
@@ -28,6 +30,15 @@
 			</array>
 			<key>UTTypeDescription</key>
 			<string>AsKept record</string>
+			<key>UTTypeIconFile</key>
+			<string>AsKeptRecord.icns</string>
+			<key>UTTypeIcons</key>
+			<dict>
+				<key>UTTypeIconBackgroundName</key>
+				<string>RecordPaper</string>
+				<key>UTTypeIconBadgeName</key>
+				<string>RecordBadge</string>
+			</dict>
 			<key>UTTypeIdentifier</key>
 			<string>$(ASKEPT_DOCUMENT_TYPE)</string>
 			<key>UTTypeTagSpecification</key>

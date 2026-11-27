@@ -1,4 +1,9 @@
-# AsKept
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="Branding/logo/askept-lockup-dark.svg">
+    <img alt="AsKept" width="244" src="Branding/logo/askept-lockup-light.svg">
+  </picture>
+</h1>
 
 [![CI](https://github.com/xdzczk/askept/actions/workflows/ci.yml/badge.svg)](https://github.com/xdzczk/askept/actions/workflows/ci.yml)
 [![Swift 6.2](https://img.shields.io/badge/swift-6.2-F05138?logo=swift&logoColor=white)](https://swift.org)
@@ -28,7 +33,7 @@ The record lives on the device where it was created. AsKept has no account and d
 
 | Area | Value |
 | --- | --- |
-| App | iPhone and Mac, SwiftUI |
+| App | iPhone, iPad, and Mac using SwiftUI |
 | App deployment | iOS 26.0 and macOS 26.0 |
 | Package | `Packages/AsKeptKit`, Swift tools 6.2, language mode Swift 6 |
 | Package platforms | macOS 15 and iOS 18 |
@@ -39,7 +44,7 @@ The record lives on the device where it was created. AsKept has no account and d
 
 ## Features
 
-On iPhone the sections are tabs. On Mac they are a sidebar.
+On iPhone and in compact iPad windows, the sections are tabs. Mac and regular-width iPad windows use a sidebar.
 
 | Surface | What it holds |
 | --- | --- |
@@ -59,7 +64,7 @@ If a local database is missing or unreadable, its property is listed under Unava
 
 ## Status
 
-The V1 workflows are implemented for local testing. The exchange format remains a draft.
+The V1 candidate combines the completed engineering workflows with the approved Floor Plan identity, native app and document icons, and refined Light and Dark layouts. The exchange format remains a draft until the V1 release gates are met. [Brand guidelines](Branding/guidelines.md) · [Visual review](Branding/review/README.md)
 
 - **M7 Documents** includes original file intake, shared links, editable metadata, Quick Look, and disposable thumbnails. Physical camera, file-provider, and preview checks remain on the release checklist.
 - **M8 and M11 copies** have automated coverage for staged restore, held recovery, ZIP64, and age interoperability. The physical iPhone-to-Mac restore and age memory-pressure checks are pending.
@@ -156,7 +161,7 @@ xcodebuild test \
 
 ## CI
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request.
+The CI workflow is configured for pushes and pull requests. The current runner usage restriction prevents hosted verification. [CI workflow](.github/workflows/ci.yml) · [V1 validation status](docs/V1_STATUS.md#actions-scheduling)
 
 | Job | What it does |
 | --- | --- |

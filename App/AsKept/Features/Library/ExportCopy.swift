@@ -137,6 +137,7 @@ struct PassphraseEntry: View {
                     Text(shown).foregroundStyle(.red)
                 }
             }
+            .recordForm()
             .navigationTitle(title)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

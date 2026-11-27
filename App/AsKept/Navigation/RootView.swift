@@ -75,11 +75,14 @@ struct RootView: View {
         }
         .safeAreaInset(edge: .top) {
             if property?.isHeld == true {
-                Text(Phrasing.heldNotice)
-                    .font(.callout)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(8)
-                    .background(.regularMaterial)
+                Label {
+                    Text(Phrasing.heldNotice).font(.callout)
+                } icon: {
+                    Image(systemName: "lock.shield").foregroundStyle(BrandColor.warning)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(RecordSpacing.label)
+                .background(BrandColor.secondaryBackground)
             }
         }
         .task { await library.start() }

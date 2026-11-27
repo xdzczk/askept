@@ -26,6 +26,7 @@ struct ComponentList: View {
                     .accessibilityIdentifier("addComponent")
             }
         }
+        .recordList()
         .navigationTitle("Components")
         .sheet(isPresented: $adding) {
             ComponentForm(property: property, draft: ComponentDraft(), title: "New component") {
@@ -46,15 +47,12 @@ struct ComponentRow: View {
     let component: Component
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(component.name)
+        RecordRow(title: Text(component.name)) {
             Text(component.model ?? ComponentDisplay.kind(component.kind.rawValue))
-                .font(.subheadline).foregroundStyle(.secondary)
             if component.status == .ComponentStatus.retired {
-                Text("Retired").font(.caption).foregroundStyle(.secondary)
+                Text("Retired").font(.caption).foregroundStyle(BrandColor.tertiaryText)
             }
         }
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -108,14 +106,19 @@ struct ComponentDetail: View {
     private func detail(_ component: Component, snapshot: RecordSnapshot) -> some View {
         let preview = property.componentDeletion(id)
         return List {
-            Section("Identity") {
-                LabeledContent("Kind", value: ComponentDisplay.kind(component.kind.rawValue))
+            RecordHeading(title: component.name) {
+                Text(ComponentDisplay.kind(component.kind.rawValue))
+            }
+            .recordHeadingRow()
+            Section {
                 LabeledContent("Status", value: ComponentDisplay.status(component.status))
                     .accessibilityIdentifier("componentIdentity")
                 if let manufacturer = component.manufacturer { LabeledContent("Manufacturer", value: manufacturer) }
                 if let model = component.model { LabeledContent("Model", value: model) }
                 if let serial = component.serialNumber {
-                    LabeledContent("Serial number", value: serial).textSelection(.enabled)
+                    LabeledContent("Serial number") {
+                        Text(serial).font(.body.monospaced()).textSelection(.enabled)
+                    }
                 }
                 if let parent = snapshot.components.first(where: { $0.id == component.parentID }) {
                     componentLink(parent, caption: "Part of")
@@ -127,14 +130,20 @@ struct ComponentDetail: View {
                     componentLink(predecessor, caption: "Replaces")
                 }
                 if let notes = component.notes { Text(notes) }
+            } header: {
+                RecordSectionHeading(title: Text("Identity"))
             }
+            .recordRowSurface()
             memberships(component)
             if !component.specs.isEmpty {
-                Section("Specifications") {
+                Section {
                     ForEach(component.specs, id: \.id) { spec in
                         LabeledContent(spec.label, value: spec.value)
                     }
+                } header: {
+                    RecordSectionHeading(title: Text("Specifications"))
                 }
+                .recordRowSurface()
             }
             if !property.isHeld, let latest = latestWork(snapshot) {
                 Section("Last recorded work") {
@@ -152,7 +161,15 @@ struct ComponentDetail: View {
                 Text("Move or delete the parts of this component before deleting it.").foregroundStyle(.secondary)
             }
         }
+        #if os(macOS)
+        .labeledContentStyle(SpecificationFieldStyle())
+        #endif
+        .recordList(maxWidth: 690)
         .disabled(working)
+        #if os(iOS)
+        .toolbarTitleDisplayMode(.inline)
+        .toolbar(removing: .title)
+        #endif
         .navigationTitle(component.name)
         .modifier(DocumentDrop(property: property, target: .component(id)))
         .toolbar {
@@ -346,6 +363,7 @@ struct ComponentForm: View {
                     }
                 }
             }
+            .recordForm()
             .disabled(working)
             .navigationTitle(title)
             .toolbar {
@@ -391,3 +409,20 @@ struct ComponentForm: View {
         )
     }
 }
+
+#if os(macOS)
+private struct SpecificationFieldStyle: LabeledContentStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: RecordSpacing.label) {
+                configuration.label.frame(width: 148, alignment: .leading)
+                configuration.content
+            }
+            VStack(alignment: .leading, spacing: RecordSpacing.tight) {
+                configuration.label
+                configuration.content
+            }
+        }
+    }
+}
+#endif

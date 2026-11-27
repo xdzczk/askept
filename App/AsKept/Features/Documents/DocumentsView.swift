@@ -46,35 +46,16 @@ struct DocumentsView: View {
             }
         }
         .navigationTitle("Documents")
+        .recordInlineTitle()
     }
 
     private func library(_ property: PropertyScreenModel, snapshot: RecordSnapshot) -> some View {
         let visible = snapshot.attachments.filter { (kind == nil || $0.kind == kind) && scope.includes($0) }
         let choices = DocumentScope.choices(snapshot)
         let kinds = Set(snapshot.attachments.map(\.kind)).sorted { $0.rawValue < $1.rawValue }
+        let filters = [kind.map(DocumentDraft.label), scope.title(in: choices)].compactMap { $0 }
         return List {
-            if property.canEdit {
-                Section {
-                    DocumentIntake(property: property)
-                }
-            }
-            if kinds.count > 1 || kind != nil {
-                Picker("Kind", selection: $kind) {
-                    Text("All documents").tag(Vocabulary?.none)
-                    ForEach(kinds, id: \.self) { kind in
-                        Text(DocumentDraft.label(kind)).tag(Optional(kind))
-                    }
-                }
-            }
-            if !choices.isEmpty {
-                Picker("Linked to", selection: $scope) {
-                    Text("Everywhere").tag(DocumentScope.all)
-                    Text("Property only").tag(DocumentScope.property)
-                    ForEach(choices) { item in
-                        Text(item.title).tag(DocumentScope.linked(item.id))
-                    }
-                }
-            }
+            if !filters.isEmpty { RecordFilterSummary(filters: filters, clear: clearFilters) }
             if visible.isEmpty {
                 ContentUnavailableView(
                     kind == nil && scope == .all ? "No documents yet" : "No matching documents",
@@ -83,13 +64,49 @@ struct DocumentsView: View {
                         ? Text("Add invoices, photos, and manuals to your property record.") : nil
                 )
             }
-            ForEach(visible) { attachment in
-                NavigationLink {
-                    DocumentDetail(property: property, id: attachment.id)
-                } label: {
-                    DocumentRow(property: property, attachment: attachment, showsLinks: true)
+            Section {
+                ForEach(visible) { attachment in
+                    NavigationLink {
+                        DocumentDetail(property: property, id: attachment.id)
+                    } label: {
+                        DocumentRow(property: property, attachment: attachment, showsLinks: true)
+                    }
+                    .accessibilityIdentifier("document-\(attachment.id.rawValue)")
+                    .recordRowSurface()
                 }
-                .accessibilityIdentifier("document-\(attachment.id.rawValue)")
+            }
+        }
+        .recordList()
+        .toolbar {
+            if kinds.count > 1 || kind != nil || !choices.isEmpty {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu("Filter documents", systemImage: "line.3.horizontal.decrease") {
+                        if kinds.count > 1 || kind != nil {
+                            Picker("Kind", selection: $kind) {
+                                Text("All documents").tag(Vocabulary?.none)
+                                ForEach(kinds, id: \.self) { kind in
+                                    Text(DocumentDraft.label(kind)).tag(Optional(kind))
+                                }
+                            }
+                        }
+                        if !choices.isEmpty {
+                            Picker("Linked to", selection: $scope) {
+                                Text("Everywhere").tag(DocumentScope.all)
+                                Text("Property only").tag(DocumentScope.property)
+                                ForEach(choices) { item in
+                                    Text(item.title).tag(DocumentScope.linked(item.id))
+                                }
+                            }
+                        }
+                        if !filters.isEmpty { Button("Clear filters", action: clearFilters) }
+                    }
+                    .accessibilityIdentifier("documentFilters")
+                }
+            }
+            if property.canEdit {
+                ToolbarItem(placement: .primaryAction) {
+                    DocumentIntake(property: property, compact: true)
+                }
             }
         }
         .modifier(DocumentDrop(property: property))
@@ -97,12 +114,26 @@ struct DocumentsView: View {
             if case .linked(let target) = scope, !ids.contains(target) { scope = .all }
         }
     }
+
+    private func clearFilters() {
+        kind = nil
+        scope = .all
+    }
+
 }
 
 private enum DocumentScope: Hashable {
     case all
     case property
     case linked(AttachmentLinkTarget)
+
+    func title(in choices: [Choice]) -> String? {
+        switch self {
+        case .all: nil
+        case .property: String(localized: "Property only")
+        case .linked(let id): choices.first { $0.id == id }?.title
+        }
+    }
 
     func includes(_ attachment: Attachment) -> Bool {
         switch self {
@@ -133,41 +164,60 @@ struct DocumentRow: View {
     let property: PropertyScreenModel
     let attachment: Attachment
     var showsLinks = false
-    @State private var thumbnail: CGImage?
 
     var body: some View {
-        HStack(spacing: 12) {
-            Group {
-                if let thumbnail {
-                    Image(decorative: thumbnail, scale: 1).resizable().scaledToFit()
-                } else {
-                    Image(systemName: "doc").font(.title3).foregroundStyle(.secondary)
-                }
-            }
-            .frame(width: 36, height: 40)
-            .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(attachment.title ?? attachment.filename)
-                Text(DocumentDraft.label(attachment.kind))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+        HStack(alignment: .top, spacing: RecordSpacing.label) {
+            RecordThumbnail(property: property, attachment: attachment)
+            RecordRow(title: Text(attachment.title ?? attachment.filename)) {
                 if let date = attachment.documentDate {
-                    Text(RecordDate.label(date)).font(.caption).foregroundStyle(.secondary)
+                    Text("\(DocumentDraft.label(attachment.kind)) · \(RecordDate.label(date))")
+                } else {
+                    Text(DocumentDraft.label(attachment.kind))
                 }
-                if showsLinks && !attachment.links.isEmpty {
-                    let count = attachment.links.count
-                    Text(count == 1 ? "Linked to one item" : "Linked to \(count) items")
-                        .font(.caption).foregroundStyle(.secondary)
+                if attachment.title != nil && attachment.title != attachment.filename {
+                    Text(attachment.filename).font(.caption).foregroundStyle(BrandColor.tertiaryText)
+                }
+                if showsLinks, let first = attachment.links.first {
+                    let title = property.linkTitle(first.target)
+                    let additional = attachment.links.count - 1
+                    if additional == 0 {
+                        Text(title).font(.caption).foregroundStyle(BrandColor.tertiaryText)
+                    } else {
+                        Text("\(title) and \(additional) more").font(.caption).foregroundStyle(BrandColor.tertiaryText)
+                    }
                 }
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+struct RecordThumbnail: View {
+    let property: PropertyScreenModel
+    let attachment: Attachment
+    @State private var thumbnail: CGImage?
+    @ScaledMetric(relativeTo: .body) private var width: CGFloat = 38
+
+    var body: some View {
+        Group {
+            if let thumbnail {
+                Image(decorative: thumbnail, scale: 1)
+                    .resizable()
+                    .scaledToFit()
+            } else {
+                Image(systemName: attachment.kind == .AttachmentKind.photo ? "photo" : "doc")
+                    .font(.title3)
+                    .foregroundStyle(BrandColor.secondaryText)
+            }
+        }
+        .frame(width: width, height: width * 1.15)
+        .background(BrandColor.secondaryBackground, in: RoundedRectangle(cornerRadius: RecordSpacing.thumbnailRadius))
+        .clipShape(RoundedRectangle(cornerRadius: RecordSpacing.thumbnailRadius))
+        .accessibilityHidden(true)
         .task(id: attachment.sha256) {
             thumbnail = nil
-            do { thumbnail = try await DocumentThumbnail.load(attachment, property: property) }
-            catch {
-                // The document remains available through the row even when a thumbnail is unavailable.
-            }
+            let image = try? await DocumentThumbnail.load(attachment, property: property)
+            if !Task.isCancelled { thumbnail = image }
         }
     }
 }
@@ -195,6 +245,15 @@ struct DocumentDetail: View {
 
     private func detail(_ attachment: Attachment) -> some View {
         List {
+            Section {
+                HStack(alignment: .center, spacing: RecordSpacing.label) {
+                    RecordThumbnail(property: property, attachment: attachment)
+                    RecordHeading(title: attachment.title ?? attachment.filename) {
+                        Text(DocumentDraft.label(attachment.kind))
+                    }
+                }
+                .recordHeadingRow()
+            }
             Section {
                 Button("Preview document", systemImage: "eye") { preview(attachment) }
                     .accessibilityIdentifier("previewDocument")
@@ -231,7 +290,12 @@ struct DocumentDetail: View {
                 }
             }
         }
+        .recordList()
         .disabled(working)
+        #if os(iOS)
+        .toolbarTitleDisplayMode(.inline)
+        .toolbar(removing: .title)
+        #endif
         .navigationTitle(attachment.title ?? attachment.filename)
         .toolbar {
             if property.canEdit {
@@ -355,6 +419,7 @@ private struct DocumentDetailsForm: View {
                 }
                 TextField("Notes", text: $draft.notes, axis: .vertical)
             }
+            .recordForm()
             .disabled(working)
             .navigationTitle("Edit document")
             .toolbar {

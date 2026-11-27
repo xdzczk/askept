@@ -7,32 +7,47 @@ struct DocumentIntake: View {
     let property: PropertyScreenModel
     var target: AttachmentLinkTarget?
     var kind: Vocabulary?
+    var compact = false
     @State private var importing = false
     @State private var pickingPhoto = false
     @State private var photo: PhotosPickerItem?
     @State private var working = false
     @State private var message: String?
     @State private var takingPhoto = false
+    @State private var showingPaste = false
 
     var body: some View {
         if property.canEdit {
-            Menu("Attach document", systemImage: "paperclip") {
-                Button("Choose files", systemImage: "folder") { importing = true }
-                Button("Choose a photo", systemImage: "photo") { pickingPhoto = true }
-                #if os(iOS)
-                if DocumentCamera.isAvailable {
-                    Button("Take a photo", systemImage: "camera") { takingPhoto = true }
+            Group {
+                Menu("Attach document", systemImage: "paperclip") {
+                    Button("Choose files", systemImage: "folder") { importing = true }
+                    Button("Choose a photo", systemImage: "photo") { pickingPhoto = true }
+                    #if os(iOS)
+                    if DocumentCamera.isAvailable {
+                        Button("Take a photo", systemImage: "camera") { takingPhoto = true }
+                    }
+                    #endif
+                    if compact {
+                        Button("Paste a file or image…", systemImage: "clipboard") { showingPaste = true }
+                    }
                 }
-                #endif
+                .accessibilityIdentifier("attachDocument")
+                .disabled(working)
+                .popover(isPresented: $showingPaste) {
+                    VStack(alignment: .leading, spacing: RecordSpacing.label) {
+                        Text("Paste a file or image").font(.headline)
+                        Text("Copy a file or image first, then paste it into this property.")
+                            .font(.subheadline).foregroundStyle(BrandColor.secondaryText)
+                        pasteButton
+                        Button("Done") { showingPaste = false }.keyboardShortcut(.cancelAction)
+                    }
+                    .padding(RecordSpacing.section)
+                    .frame(idealWidth: 260, maxWidth: 330)
+                    .presentationCompactAdaptation(.popover)
+                }
+                if working { ProgressView("Adding documents") }
+                if !compact { pasteButton }
             }
-            .accessibilityIdentifier("attachDocument")
-            .disabled(working)
-            if working { ProgressView("Adding documents") }
-            PasteButton(supportedContentTypes: [.fileURL, .image]) { providers in
-                addProviders(providers)
-            }
-            .disabled(working)
-            .accessibilityLabel("Paste a file or image")
             .fileImporter(isPresented: $importing, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
                 run {
                     for url in try result.get() { try await add(url) }
@@ -69,6 +84,15 @@ struct DocumentIntake: View {
                 Text(message ?? "")
             }
         }
+    }
+
+    private var pasteButton: some View {
+        PasteButton(supportedContentTypes: [.fileURL, .image]) { providers in
+            showingPaste = false
+            addProviders(providers)
+        }
+        .disabled(working)
+        .accessibilityLabel("Paste a file or image")
     }
 
     private func addProviders(_ providers: [NSItemProvider]) {
