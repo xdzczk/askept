@@ -2,6 +2,8 @@ import XCTest
 
 @MainActor
 final class SmokeTests: XCTestCase {
+    private let sampleInvoice = "document-00000000-0063-7000-8000-000000000000"
+
     func testFirstLaunchShowsTheThreeChoices() {
         let app = launch()
         XCTAssertTrue(app.staticTexts["The living record of your home."].waitForExistence(timeout: 20))
@@ -26,7 +28,7 @@ final class SmokeTests: XCTestCase {
         enter("Oak House", in: app.textFields["propertyName"])
         tap("saveProperty", in: app)
         open("Property", icon: "house", in: app)
-        tapText("Components", in: app)
+        tap("propertyComponents", in: app)
         tap("addComponent", in: app)
         enter("Hall fixture", in: app.textFields["componentName"])
         tap("saveComponent", in: app)
@@ -42,7 +44,14 @@ final class SmokeTests: XCTestCase {
         tap("logEvent", in: app)
         enter("Repainted the hall", in: app.textFields["eventTitle"])
         tap("saveEvent", in: app)
+        #if os(macOS)
+        let event = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "timeline-", "Repainted the hall"
+        )).firstMatch
+        tapElement(event)
+        #else
         tapText("Repainted the hall", in: app)
+        #endif
 
         open("Property", icon: "house", in: app)
         #if os(iOS)
@@ -51,7 +60,7 @@ final class SmokeTests: XCTestCase {
         }
         tapElement(app.navigationBars["Components"].buttons["Oak House"])
         #endif
-        tapText("Maintenance rules", in: app)
+        tap("propertyRules", in: app)
         tap("addRule", in: app)
         enter("Inspect the hall", in: app.textFields["ruleTitle"])
         #if os(iOS)
@@ -76,7 +85,7 @@ final class SmokeTests: XCTestCase {
         tap("search-result-component", in: app)
         XCTAssertTrue(element("componentIdentity", in: app).waitForExistence(timeout: 6))
         open("Documents", icon: "doc", in: app)
-        tapText("Siltums service visit", in: app)
+        tap(sampleInvoice, in: app)
         tap("previewDocument", in: app)
         tap("closeDocumentPreview", in: app)
         XCTAssertTrue(element("previewDocument", in: app).waitForExistence(timeout: 6))
@@ -90,7 +99,7 @@ final class SmokeTests: XCTestCase {
         XCTAssertFalse(element("logEvent", in: app).exists)
         open("Documents", icon: "doc", in: app)
         XCTAssertFalse(element("attachDocument", in: app).exists)
-        tapText("Siltums service visit", in: app)
+        tap(sampleInvoice, in: app)
         XCTAssertTrue(element("previewDocument", in: app).exists)
         XCTAssertFalse(app.buttons["Edit details"].exists)
     }
@@ -139,6 +148,13 @@ final class SmokeTests: XCTestCase {
     }
 
     private func tapText(_ title: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        #if os(macOS)
+        let menuItem = app.menuItems[title].firstMatch
+        if menuItem.exists {
+            tapElement(menuItem, file: file, line: line)
+            return
+        }
+        #endif
         let button = app.buttons[title].firstMatch
         let text = app.staticTexts[title].firstMatch
         if button.exists {

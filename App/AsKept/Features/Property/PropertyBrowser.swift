@@ -59,6 +59,7 @@ struct PropertyBrowser: View {
                 } label: {
                     countRow("Components", icon: "shippingbox", count: snapshot.components.count)
                 }
+                .accessibilityIdentifier("propertyComponents")
                 NavigationLink {
                     DocumentsView(property: property)
                 } label: {
@@ -72,6 +73,7 @@ struct PropertyBrowser: View {
                 NavigationLink {
                     RuleList(property: property)
                 } label: { Label("Maintenance rules", systemImage: "calendar") }
+                .accessibilityIdentifier("propertyRules")
             }
             Section("Recent history") {
                 let recent = property.timeline(limit: 3).flatMap(\.months).flatMap(\.entries)
