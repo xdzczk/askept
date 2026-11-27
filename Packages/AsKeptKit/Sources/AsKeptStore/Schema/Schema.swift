@@ -2,7 +2,7 @@ import Foundation
 import GRDB
 
 enum Schema {
-    static let currentVersion = 3
+    static let currentVersion = 4
     /// "AsKp"
     static let applicationID = 0x41734B70
 
@@ -41,6 +41,16 @@ enum Schema {
             }
             try database.execute(sql: "PRAGMA user_version = 3")
         }
+        migrator.registerMigration("v4") { database in
+            try database.execute(sql: """
+                CREATE TABLE record_revision (
+                    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+                    token TEXT NOT NULL
+                );
+                INSERT INTO record_revision VALUES (1, lower(hex(randomblob(16))));
+                PRAGMA user_version = 4;
+                """)
+        }
         if let failingMigration {
             migrator.registerMigration("failure-test") { database in
                 try database.execute(sql: failingMigration)
@@ -48,9 +58,42 @@ enum Schema {
         }
         return migrator
     }
+
+    static func advanceRevision(_ database: Database) throws {
+        try database.execute(sql: "UPDATE record_revision SET token = lower(hex(randomblob(16))) WHERE singleton = 1")
+        guard database.changesCount == 1 else { throw StoreError.corruptRecord("record revision") }
+    }
 }
 
 enum DatabaseOpener {
+    /// Check the existing database without taking a writable connection or migrating it.
+    static func inspect(path: String, id: String) throws {
+        var configuration = Configuration()
+        configuration.readonly = true
+        let queue = try DatabaseQueue(path: path, configuration: configuration)
+        try queue.read { database in
+            guard try applicationID(database) == Schema.applicationID else {
+                throw StoreError.unavailable(.unreadable)
+            }
+            let version = try userVersion(database)
+            if version > Schema.currentVersion {
+                throw StoreError.newerSchema(found: version, supported: Schema.currentVersion)
+            }
+            let storedID = try String.fetchOne(database, sql: "SELECT id FROM property")
+            guard let storedID else { throw StoreError.unavailable(.unreadable) }
+            guard storedID == id else { throw StoreError.unavailable(.identityMismatch) }
+            if version == Schema.currentVersion {
+                guard let token = try String.fetchOne(database, sql: "SELECT token FROM record_revision WHERE singleton = 1"),
+                      token.utf8.count == 32 else { throw StoreError.unavailable(.unreadable) }
+            }
+            guard try String.fetchOne(database, sql: "PRAGMA quick_check(1)") == "ok",
+                  try Row.fetchOne(database, sql: "PRAGMA foreign_key_check") == nil else {
+                throw StoreError.unavailable(.unreadable)
+            }
+            try SnapshotReader.read(database).validate()
+        }
+    }
+
     static func open(path: String, readOnly: Bool = false) throws -> DatabaseQueue {
         if FileManager.default.fileExists(atPath: path) {
             let version = try readOnlyVersion(path: path)

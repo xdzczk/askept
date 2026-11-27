@@ -15,10 +15,10 @@ public final class RecordLibrary: Sendable {
 
     public func records() throws -> [RecordSummary] {
         try Self.openRecords.withLock { cache in
-            let urls = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey])
-            return try urls.compactMap { url in
+            let urls = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+            return urls.compactMap { url in
                 guard let id = EntityID(url.lastPathComponent) else { return nil }
-                return try summary(id, cache: &cache)
+                return summary(id, cache: &cache) ?? unavailable(id, .missingDatabase)
             }.sorted { $0.id < $1.id }
         }
     }
@@ -37,7 +37,7 @@ public final class RecordLibrary: Sendable {
     }
 
     public func summary(_ id: EntityID) throws -> RecordSummary? {
-        try Self.openRecords.withLock { try summary(id, cache: &$0) }
+        Self.openRecords.withLock { summary(id, cache: &$0) }
     }
 
     public func create(_ property: Property) throws -> RecordStore {
@@ -57,7 +57,10 @@ public final class RecordLibrary: Sendable {
         let directory = directory(for: id)
         let removed = temporaryDirectory(prefix: ".deleted-")
         try Self.openRecords.withLock { cache in
-            guard try recordDatabase(in: directory) != nil else { throw StoreError.notFound }
+            guard try physicalDirectory(directory) else { throw StoreError.notFound }
+            // Removal of a physical record directory is safe even when SQLite is
+            // missing or damaged. Never operate on a linked record path.
+            _ = try recordDatabase(in: directory)
             if let store = cache[directory.path]?.value, store.isOpen {
                 try store.retire { try exchange(directory, removed, replacing: false) }
             } else {
@@ -168,8 +171,10 @@ public final class RecordLibrary: Sendable {
                     try checkpoint?.checkpoint("replace")
                     try exchange(staging, target, replacing: false)
                 case .replace(let expected):
-                    guard id == expected.id, expected.mode != .newerDatabaseSchema else { throw StoreError.recordChanged }
-                    let current = try open(id, cache: &cache)
+                    guard id == expected.id, expected.canOpen, expected.revision != nil else { throw StoreError.recordChanged }
+                    let current: RecordStore
+                    do { current = try open(id, cache: &cache) }
+                    catch { throw StoreError.recordChanged }
                     try checkpoint?.checkpoint("replace")
                     try current.retire(expected: expected) {
                         try exchange(staging, target, replacing: true)
@@ -191,27 +196,40 @@ public final class RecordLibrary: Sendable {
         root.appendingPathComponent(id.rawValue, isDirectory: true)
     }
 
+    private func physicalDirectory(_ directory: URL) throws -> Bool {
+        guard let type = try itemType(directory) else { return false }
+        guard type == .typeDirectory else { throw StoreError.unavailable(.invalidLocation) }
+        return true
+    }
+
+    private func itemType(_ item: URL) throws -> FileAttributeType? {
+        do {
+            return try FileManager.default.attributesOfItem(atPath: item.path)[.type] as? FileAttributeType
+        } catch let error as NSError where
+            (error.domain == NSCocoaErrorDomain && [NSFileNoSuchFileError, NSFileReadNoSuchFileError].contains(error.code))
+            || (error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT)) {
+            return nil
+        }
+    }
+
     private func recordDatabase(in directory: URL) throws -> URL? {
-        let files = FileManager.default
-        guard files.fileExists(atPath: directory.path) else { return nil }
-        let folder = try directory.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-        guard folder.isDirectory == true, folder.isSymbolicLink == false else { return nil }
         let database = directory.appendingPathComponent("record.sqlite")
-        guard files.fileExists(atPath: database.path) else { return nil }
-        let file = try database.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-        guard file.isRegularFile == true, file.isSymbolicLink == false else { return nil }
+        guard let type = try itemType(database) else { return nil }
+        guard type == .typeRegular else { throw StoreError.unavailable(.invalidLocation) }
         return database
     }
 
     private func open(_ id: EntityID, cache: inout [String: WeakStore]) throws -> RecordStore {
         let directory = directory(for: id)
-        guard try recordDatabase(in: directory) != nil else { throw StoreError.notFound }
+        guard try physicalDirectory(directory) else { throw StoreError.notFound }
+        guard let database = try recordDatabase(in: directory) else { throw StoreError.unavailable(.missingDatabase) }
         let path = directory.path
         if let store = cache[path]?.value, store.isOpen {
             try store.checkSchema()
             try store.checkIdentity(id)
             return store
         }
+        try DatabaseOpener.inspect(path: database.path, id: id.rawValue)
         let store = try RecordStore(directory: directory)
         try store.checkIdentity(id)
         cache = cache.filter { $0.value.value != nil }
@@ -219,14 +237,23 @@ public final class RecordLibrary: Sendable {
         return store
     }
 
-    private func summary(_ id: EntityID, cache: inout [String: WeakStore]) throws -> RecordSummary? {
+    private func summary(_ id: EntityID, cache: inout [String: WeakStore]) -> RecordSummary? {
         let directory = directory(for: id)
-        guard let database = try recordDatabase(in: directory) else { return nil }
         do {
+            guard try physicalDirectory(directory) else { return nil }
             return try open(id, cache: &cache).summary()
         } catch StoreError.newerSchema {
-            return readOnlySummary(at: database, id: id)
+            return readOnlySummary(at: directory.appendingPathComponent("record.sqlite"), id: id)
+        } catch StoreError.unavailable(let issue) {
+            return unavailable(id, issue)
+        } catch {
+            return unavailable(id, .unreadable)
         }
+    }
+
+    private func unavailable(_ id: EntityID, _ issue: RecordIssue) -> RecordSummary {
+        RecordSummary(id: id, name: id.rawValue, updatedAt: Instant(millisecondsSinceUnixEpoch: 0)!,
+                      mode: .unavailable(issue), revision: nil)
     }
 
     private func readOnlySummary(at database: URL, id: EntityID) -> RecordSummary {
@@ -235,14 +262,19 @@ public final class RecordLibrary: Sendable {
         configuration.readonly = true
         do {
             let queue = try DatabaseQueue(path: database.path, configuration: configuration)
-            let row = try queue.read { try Row.fetchOne($0, sql: "SELECT name, updated_at FROM property") }
+            let row = try queue.read {
+                try Row.fetchOne($0, sql: "SELECT id, name, updated_at FROM property")
+            }
+            if let storedID = row?["id"] as String?, storedID != id.rawValue {
+                return unavailable(id, .identityMismatch)
+            }
             let updated: String? = row?["updated_at"]
             let name: String? = row?["name"]
             return RecordSummary(id: id, name: name ?? "Record",
                                  updatedAt: updated.flatMap(Instant.init(isoText:)) ?? fallback,
-                                 mode: .newerDatabaseSchema)
+                                 mode: .newerDatabaseSchema, revision: nil)
         } catch {
-            return RecordSummary(id: id, name: "Record", updatedAt: fallback, mode: .newerDatabaseSchema)
+            return RecordSummary(id: id, name: id.rawValue, updatedAt: fallback, mode: .newerDatabaseSchema, revision: nil)
         }
     }
 }

@@ -10,15 +10,31 @@ public struct SearchHit: Hashable, Sendable {
 }
 
 enum SearchIndex {
+    private static func add(_ database: Database, _ kind: String, _ id: EntityID, _ parts: [String?]) throws {
+        let body = parts.compactMap { $0 }.joined(separator: "\n")
+        try database.execute(
+            sql: "INSERT INTO search_index (entity_id, kind, body) VALUES (?, ?, ?)",
+            arguments: [id.rawValue, kind, body]
+        )
+    }
+
+    static func addEvent(_ database: Database, _ event: Event, replacing: Bool = false) throws {
+        if replacing {
+            try database.execute(sql: "DELETE FROM search_index WHERE kind = 'event' AND entity_id = ?",
+                                 arguments: [event.id.rawValue])
+        }
+        try add(database, "event", event.id, [event.title, event.notes])
+    }
+
+    static func addAttachment(_ database: Database, _ attachment: Attachment) throws {
+        try add(database, "attachment", attachment.id, [attachment.title, attachment.filename, attachment.notes])
+    }
+
     static func rebuild(_ database: Database, from snapshot: RecordSnapshot) throws {
         guard try database.tableExists("search_index") else { return }
         try database.execute(sql: "DELETE FROM search_index")
         func add(_ kind: String, _ id: EntityID, _ parts: [String?]) throws {
-            let body = parts.compactMap { $0 }.joined(separator: "\n")
-            try database.execute(
-                sql: "INSERT INTO search_index (entity_id, kind, body) VALUES (?, ?, ?)",
-                arguments: [id.rawValue, kind, body]
-            )
+            try Self.add(database, kind, id, parts)
         }
         try add("property", snapshot.property.id, [
             snapshot.property.name, snapshot.property.address, snapshot.property.notes,
@@ -41,12 +57,10 @@ enum SearchIndex {
             ])
         }
         for event in snapshot.events {
-            try add("event", event.id, [event.title, event.notes])
+            try addEvent(database, event)
         }
         for attachment in snapshot.attachments {
-            try add("attachment", attachment.id, [
-                attachment.title, attachment.filename, attachment.notes,
-            ])
+            try addAttachment(database, attachment)
         }
     }
 

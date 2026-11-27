@@ -10,9 +10,11 @@ public struct RecordMaintenance: Sendable {
     let snapshot: RecordSnapshot
     private let rules: [EntityID: MaintenanceRule]
     private let resolutions: [EntityID: [Resolution]]
+    private let retiredComponents: Set<EntityID>
 
     init(snapshot: RecordSnapshot) {
         self.snapshot = snapshot
+        retiredComponents = Set(snapshot.components.filter { $0.status == .ComponentStatus.retired }.map(\.id))
         rules = Dictionary(uniqueKeysWithValues: snapshot.maintenanceRules.map { ($0.id, $0) })
         var byRule: [EntityID: [Resolution]] = [:]
         for event in snapshot.events {
@@ -24,7 +26,14 @@ public struct RecordMaintenance: Sendable {
     }
 
     public func status(_ rule: MaintenanceRule, today: CivilDate) -> RuleStatus {
-        evaluate(rule, today: today)
+        var result = evaluate(rule, today: today)
+        if targetsRetiredComponent(rule) {
+            result.phase = .notScheduled
+            result.pending = nil
+            result.currentOccurrenceIsDone = false
+            result.transitions = []
+        }
+        return result
     }
 
     public func skipPreview(_ rule: MaintenanceRule, on date: CivilDate) -> SkipPreview? {
@@ -34,7 +43,8 @@ public struct RecordMaintenance: Sendable {
     }
 
     public func logPreview(_ rule: MaintenanceRule, on date: PartialDate, today: CivilDate) -> CivilDate? {
-        evaluate(rule, today: today, adding: Resolution(date: date, outcome: .done)).pending?.opens
+        guard !targetsRetiredComponent(rule) else { return nil }
+        return evaluate(rule, today: today, adding: Resolution(date: date, outcome: .done)).pending?.opens
     }
 
     public func status(_ id: EntityID, today: CivilDate) throws -> RuleStatus {
@@ -51,7 +61,7 @@ public struct RecordMaintenance: Sendable {
     }
 
     public func summary(today: CivilDate) -> NowSummary {
-        let rules = snapshot.maintenanceRules.filter(\.isActive).map {
+        let rules = snapshot.maintenanceRules.filter { $0.isActive && !targetsRetiredComponent($0) }.map {
             NowSummary.RuleInput(id: $0.id, title: $0.title, status: status($0, today: today))
         }
         let warranties = snapshot.warranties.compactMap { warranty -> NowSummary.WarrantyInput? in
@@ -62,9 +72,14 @@ public struct RecordMaintenance: Sendable {
     }
 
     func notificationSources(today: CivilDate) -> [NotificationPlan.Source] {
-        snapshot.maintenanceRules.filter(\.isActive).map {
+        snapshot.maintenanceRules.filter { $0.isActive && !targetsRetiredComponent($0) }.map {
             NotificationPlan.Source(recordID: snapshot.property.id, ruleID: $0.id, title: $0.title, status: status($0, today: today))
         }
+    }
+
+    private func targetsRetiredComponent(_ rule: MaintenanceRule) -> Bool {
+        guard case .component(let id) = rule.subject else { return false }
+        return retiredComponents.contains(id)
     }
 
     private func rule(_ id: EntityID) throws -> MaintenanceRule {

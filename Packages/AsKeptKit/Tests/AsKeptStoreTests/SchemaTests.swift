@@ -135,7 +135,8 @@ private func masterObjects(_ database: Database) throws -> Set<MasterObject> {
     var objects: Set<MasterObject> = []
     for row in rows {
         let name: String = row["name"]
-        if name == "grdb_migrations" || name.hasPrefix("sqlite_autoindex_grdb_migrations") || name.hasPrefix("search_index") {
+        if name == "grdb_migrations" || name == "record_revision"
+            || name.hasPrefix("sqlite_autoindex_grdb_migrations") || name.hasPrefix("search_index") {
             continue
         }
         let sql: String? = row["sql"]
