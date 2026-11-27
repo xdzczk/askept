@@ -1,0 +1,89 @@
+import SwiftUI
+
+struct AsKeptSignature: View {
+    var prominent = false
+    @ScaledMetric(relativeTo: .headline) private var sidebarMark: CGFloat = 22
+    @ScaledMetric(relativeTo: .largeTitle) private var welcomeMark: CGFloat = 54
+
+    var body: some View {
+        HStack(spacing: prominent ? RecordSpacing.label : RecordSpacing.row) {
+            Image("FloorPlan")
+                .resizable()
+                .scaledToFit()
+                .frame(width: prominent ? welcomeMark : sidebarMark)
+                .accessibilityHidden(true)
+            Text(verbatim: "AsKept")
+                .font((prominent ? Font.largeTitle : .headline).weight(.semibold))
+        }
+        .foregroundStyle(BrandColor.primaryText)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+struct RecordHeading<Metadata: View>: View {
+    let title: String
+    @ViewBuilder let metadata: Metadata
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: RecordSpacing.tight) {
+            Text(title)
+                .font(.largeTitle.weight(.semibold))
+                .foregroundStyle(BrandColor.primaryText)
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: RecordSpacing.tight) {
+                metadata
+            }
+            .font(.subheadline)
+            .foregroundStyle(BrandColor.secondaryText)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, RecordSpacing.label)
+    }
+}
+
+struct RecordRow<Metadata: View>: View {
+    let title: Text
+    @ViewBuilder let metadata: Metadata
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: RecordSpacing.tight) {
+            title.font(.body.weight(.medium))
+            VStack(alignment: .leading, spacing: RecordSpacing.tight) {
+                metadata
+            }
+            .font(.subheadline)
+            .foregroundStyle(BrandColor.secondaryText)
+        }
+        .padding(.vertical, RecordSpacing.tight)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct RecordSectionHeading: View {
+    let title: Text
+
+    var body: some View {
+        title
+            .font(.headline)
+            .foregroundStyle(BrandColor.primaryText)
+            .textCase(nil)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+struct RecordStatus: View {
+    let title: Text
+    let icon: String
+    let color: Color
+
+    var body: some View {
+        Label {
+            title
+                .font(.body.weight(.semibold))
+        } icon: {
+            Image(systemName: icon)
+                .foregroundStyle(color)
+                .accessibilityHidden(true)
+        }
+    }
+}
