@@ -1,13 +1,145 @@
 import XCTest
 
+@MainActor
 final class SmokeTests: XCTestCase {
     func testFirstLaunchShowsTheThreeChoices() {
+        let app = launch()
+        XCTAssertTrue(app.staticTexts["The living record of your home."].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Your record stays on this device."].exists)
+        XCTAssertTrue(element("createProperty", in: app).exists)
+        XCTAssertTrue(element("restoreArchive", in: app).exists)
+        XCTAssertTrue(element("exploreSample", in: app).exists)
+    }
+
+    #if os(iOS)
+    func testFirstRunActionsAreReachableAtAccessibilityTextSize() {
+        let app = launch(arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        app.swipeUp()
+        tap("createProperty", in: app)
+        XCTAssertTrue(app.textFields["propertyName"].waitForExistence(timeout: 6))
+    }
+    #endif
+
+    func testCreatePropertyComponentEventAndRule() {
+        let app = launch()
+        tap("createProperty", in: app)
+        enter("Oak House", in: app.textFields["propertyName"])
+        tap("saveProperty", in: app)
+        open("Property", icon: "house", in: app)
+        tapText("Components", in: app)
+        tap("addComponent", in: app)
+        enter("Hall fixture", in: app.textFields["componentName"])
+        tap("saveComponent", in: app)
+        tap("componentRow", in: app)
+        XCTAssertTrue(element("componentIdentity", in: app).waitForExistence(timeout: 6))
+        tap("componentActions", in: app)
+        tapText("Delete component…", in: app)
+        tapText("Cancel", in: app)
+        XCTAssertTrue(element("componentIdentity", in: app).exists)
+
+        open("Timeline", icon: "clock", in: app)
+        tap("logEvent", in: app)
+        enter("Repainted the hall", in: app.textFields["eventTitle"])
+        tap("saveEvent", in: app)
+        tapText("Repainted the hall", in: app)
+
+        open("Property", icon: "house", in: app)
+        #if os(iOS)
+        if app.navigationBars["Hall fixture"].exists {
+            tapElement(app.navigationBars["Hall fixture"].buttons["Components"])
+        }
+        tapElement(app.navigationBars["Components"].buttons["Oak House"])
+        #endif
+        tapText("Maintenance rules", in: app)
+        tap("addRule", in: app)
+        enter("Inspect the hall", in: app.textFields["ruleTitle"])
+        #if os(iOS)
+        app.swipeUp()
+        app.swipeUp()
+        #endif
+        XCTAssertTrue(element("rulePreview", in: app).exists)
+        tap("saveRule", in: app)
+        tap("ruleRow", in: app)
+        tapElement(app.buttons["Log work for Inspect the hall"])
+        XCTAssertTrue(app.textFields["eventTitle"].waitForExistence(timeout: 6))
+        tap("saveEvent", in: app)
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "Last done")).firstMatch.waitForExistence(timeout: 6))
+    }
+
+    func testSampleSearchNavigatesToComponentAndDocuments() {
+        let app = launch()
+        tap("exploreSample", in: app)
+        open("Search", icon: "magnifyingglass", in: app)
+        let query = app.textFields["searchField"]
+        enter("Comfo", in: query)
+        tap("search-result-component", in: app)
+        XCTAssertTrue(element("componentIdentity", in: app).waitForExistence(timeout: 6))
+        open("Documents", icon: "doc", in: app)
+        tapText("Siltums service visit", in: app)
+        tap("previewDocument", in: app)
+        tap("closeDocumentPreview", in: app)
+        XCTAssertTrue(element("previewDocument", in: app).waitForExistence(timeout: 6))
+    }
+
+    func testHeldRecordShowsHistoryAndHidesWriteControls() {
+        let app = launch(arguments: ["--test-held-record"])
+        XCTAssertTrue(element("heldMaintenanceNotice", in: app).waitForExistence(timeout: 20))
+        XCTAssertFalse(app.staticTexts["All clear"].exists)
+        open("Timeline", icon: "clock", in: app)
+        XCTAssertFalse(element("logEvent", in: app).exists)
+        open("Documents", icon: "doc", in: app)
+        XCTAssertFalse(element("attachDocument", in: app).exists)
+        tapText("Siltums service visit", in: app)
+        XCTAssertTrue(element("previewDocument", in: app).exists)
+        XCTAssertFalse(app.buttons["Edit details"].exists)
+    }
+
+    private func launch(arguments: [String] = []) -> XCUIApplication {
+        continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["--temporary-library"]
+        app.launchArguments = ["--temporary-library", "-remindersEnabled", "NO"] + arguments
         app.launch()
-        XCTAssertTrue(app.staticTexts["The record stays on this device."].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["Create a property"].exists)
-        XCTAssertTrue(app.buttons["Restore from an .askept file"].exists)
-        XCTAssertTrue(app.buttons["Explore the sample property"].exists)
+        return app
+    }
+
+    private func open(_ title: String, icon: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        #if os(macOS)
+        tap("sidebar-\(icon)", in: app, file: file, line: line)
+        #else
+        tapElement(app.tabBars.buttons[title], file: file, line: line)
+        #endif
+    }
+
+    private func enter(_ text: String, in field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        tapElement(field, file: file, line: line)
+        field.typeText(text)
+    }
+
+    private func element(_ id: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    private func tap(_ id: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        tapElement(element(id, in: app), file: file, line: line)
+    }
+
+    private func tapText(_ title: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let button = app.buttons[title].firstMatch
+        let text = app.staticTexts[title].firstMatch
+        if button.exists {
+            tapElement(button, file: file, line: line)
+        } else {
+            tapElement(text, file: file, line: line)
+        }
+    }
+
+    private func tapElement(_ item: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(item.waitForExistence(timeout: 20), "Missing \(item)", file: file, line: line)
+        guard item.exists else { return }
+        #if os(macOS)
+        item.click()
+        #else
+        item.tap()
+        #endif
     }
 }

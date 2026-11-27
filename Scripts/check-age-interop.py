@@ -43,13 +43,11 @@ def main():
     if shutil.which("age") is None:
         print("age is not installed", file=sys.stderr)
         return 1
-    subprocess.check_call(
-        ["swift", "build", "-c", "release", "--package-path", str(PACKAGE), "--product", "askept-age"]
-    )
-    bin_dir = subprocess.check_output(
-        ["swift", "build", "-c", "release", "--package-path", str(PACKAGE), "--show-bin-path"],
-        text=True,
-    ).strip()
+    build = ["swift", "build", "-c", "release", "--package-path", str(PACKAGE)]
+    if scratch := os.environ.get("ASKEPT_SWIFT_SCRATCH"):
+        build.extend(["--scratch-path", scratch])
+    subprocess.check_call(build + ["--product", "askept-age"])
+    bin_dir = subprocess.check_output(build + ["--show-bin-path"], text=True).strip()
     tool = str(pathlib.Path(bin_dir) / "askept-age")
     phrase = "correct horse"
     with tempfile.TemporaryDirectory(prefix="askept-age-interop-") as name:

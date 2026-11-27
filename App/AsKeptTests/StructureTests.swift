@@ -228,7 +228,8 @@ private func makeEnvironment(root: URL, start: UInt64 = 1_000_000) throws -> App
         library: try RecordLibrary(root: root),
         clock: FixedClock(Instant(isoText: "2026-11-01T10:00:00.000Z")!),
         identifiers: SequentialIDGenerator(start: start),
-        allowsSampleInSettings: true
+        allowsSampleInSettings: true,
+        reminders: ReminderScheduler(center: RecordingReminderCenter())
     )
 }
 
@@ -619,4 +620,116 @@ func reminderRefreshIsolatesEachProperty(secondMode: String) async throws {
     #expect(property.summaryForToday()?.expiringWarranties.contains { $0.warrantyID == warranty.id } == false)
     try await property.deleteWarranty(warranty.id)
     #expect(property.snapshot?.warranties.contains { $0.id == warranty.id } == false)
+}
+
+@MainActor
+@Test func appCopiesRestoreIntoAnIndependentLibrary() async throws {
+    let sourceEnvironment = try makeEnvironment(root: try temporaryRoot("copy-source"))
+    let source = LibraryScreenModel(environment: sourceEnvironment)
+    let id = try await source.loadSample()
+    let expected = try sourceEnvironment.library.open(id).snapshot()
+    let plain = try await source.exportSelected(passphrase: nil)
+    let destinationEnvironment = try makeEnvironment(root: try temporaryRoot("copy-destination"))
+    let destination = LibraryScreenModel(environment: destinationEnvironment)
+    await destination.beginRestore(plain.url)
+    #expect(destination.restoreError == nil)
+    #expect(destination.selectedID == id)
+    let installed = try destinationEnvironment.library.open(id)
+    #expect(try installed.snapshot() == expected)
+    #expect(try installed.verify().damagedTitles.isEmpty)
+    let again = try await destination.exportSelected(passphrase: nil)
+    let first = try AsKeptArchive.read(Data(contentsOf: plain.url))
+    let second = try AsKeptArchive.read(Data(contentsOf: again.url))
+    #expect(first.recordJSON == second.recordJSON)
+    #expect(first.blobs == second.blobs)
+}
+
+@MainActor
+@Test func allScheduleDraftsPreviewWhatTheySave() async throws {
+    let opened = try await openSample("rule-drafts")
+    let property = opened.property
+    defer { property.stop() }
+    let today = try #require(property.today())
+    for form in ScheduleForm.allCases {
+        var draft = RuleDraft(today: today)
+        draft.form = form
+        draft.title = "Preview \(form.rawValue)"
+        draft.lastDone = PartialDateDraft(.month(year: 2025, month: 4))
+        let preview = try draft.preview(today: today, pastEvents: [])
+        try await property.addRule(draft)
+        let rule = try #require(property.snapshot?.maintenanceRules.first { $0.title == draft.title })
+        #expect(property.ruleStatus(rule) == preview)
+        #expect(property.snapshot?.events.first { $0.ruleID == rule.id }?.occurredOn == .month(year: 2025, month: 4))
+    }
+}
+
+@MainActor
+@Test func photoAndCaptureAdaptersPreserveTheProviderBytes() async throws {
+    let opened = try await openSample("photo-ingest")
+    let property = opened.property
+    defer { property.stop() }
+    let workspace = try ArchiveWorkspace()
+    let fixture = try #require(DemoProperty.make().attachments.first { $0.kind == .AttachmentKind.photo })
+    let bytes = try #require(DemoProperty.blobs[fixture.sha256])
+    let source = workspace.url.appendingPathComponent(fixture.filename)
+    try bytes.write(to: source)
+    let photo = try PickedPhoto(copying: source)
+    let captured = try PickedPhoto(captured: bytes, filename: "capture.bmp")
+    try FileManager.default.removeItem(at: source)
+    for file in [photo, captured] {
+        try await property.attach(from: file.url, filename: file.filename, mediaType: "image/bmp", kind: .AttachmentKind.photo)
+        let attachment = try #require(property.snapshot?.attachments.first {
+            $0.filename == file.filename && $0.createdAt.isoText == "2026-11-01T10:00:00.000Z"
+        })
+        #expect(attachment.sha256 == fixture.sha256)
+        let preview = try await property.documentFile(attachment)
+        #expect(try Data(contentsOf: preview.url) == bytes)
+    }
+}
+
+@MainActor
+@Test func anEncryptedAppCopyCanBeRetriedAfterAnIncorrectPassphrase() async throws {
+    let source = LibraryScreenModel(environment: try makeEnvironment(root: try temporaryRoot("encrypted-source")))
+    let id = try await source.loadSample()
+    let file = try await source.exportSelected(passphrase: "test property passphrase")
+    #expect(try AgeFile.isEncrypted(at: file.url))
+    let environment = try makeEnvironment(root: try temporaryRoot("encrypted-destination"))
+    let destination = LibraryScreenModel(environment: environment)
+    await destination.beginRestore(file.url)
+    await destination.finishRestore(passphrase: "incorrect passphrase")
+    #expect(destination.restoreError == Phrasing.message(for: AgeError.passphrase))
+    #expect(destination.records.isEmpty)
+    await destination.finishRestore(passphrase: "test property passphrase")
+    #expect(destination.restoreError == nil)
+    #expect(destination.selectedID == id)
+    #expect(try environment.library.open(id).snapshot() == DemoProperty.make())
+}
+
+@MainActor
+@Test func installingAndReplacingKeepWorkWithTheOriginalComponent() async throws {
+    let opened = try await openSample("replace-lifecycle")
+    let property = opened.property
+    defer { property.stop() }
+    let original = try #require(property.components.first { $0.name == "HRV filters" })
+    let rule = try #require(property.transferableRules(for: original.id).first)
+    let history = try #require(property.snapshot).events.filter { $0.ruleID == rule.id }
+    #expect(!history.isEmpty)
+
+    var draft = ComponentDraft(name: "Replacement filters", carryRules: true)
+    draft.spaceIDs = original.spaceIDs
+    draft.systemIDs = original.systemIDs
+    draft.installation = PartialDateDraft(.year(2026))
+    let replacementID = try await property.replace(original.id, with: draft)
+    let updated = try #require(property.snapshot)
+    #expect(updated.components.first { $0.id == original.id }?.status == .ComponentStatus.retired)
+    #expect(updated.components.first { $0.id == original.id }?.replacedByID == replacementID)
+    #expect(updated.events.filter { $0.ruleID == rule.id } == history)
+    #expect(updated.maintenanceRules.first { $0.id == rule.id }?.isActive == false)
+    let newRule = try #require(updated.maintenanceRules.first { $0.subject == .component(replacementID) })
+    #expect(newRule.id != rule.id && newRule.isActive)
+    #expect(property.ruleStatus(newRule)?.lastDone == nil)
+    #expect(updated.events.first { $0.subject == .component(replacementID) }?.occurredOn == .year(2026))
+
+    let second = try await property.addComponent(draft)
+    #expect(property.snapshot?.events.first { $0.subject == .component(second) }?.kind == .EventKind.installed)
 }

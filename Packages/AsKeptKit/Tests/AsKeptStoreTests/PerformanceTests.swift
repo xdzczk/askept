@@ -3,7 +3,7 @@ import AsKeptCore
 import Foundation
 import Testing
 
-@Test func aLargeRecordOpensAndSummarisesWithinTheBound() throws {
+@Test func aLargeRecordKeepsFiveCommonOperationsWithinTheirRegressionBounds() throws {
     var ids = SequentialIDGenerator(start: 1)
     let library = try TestLibrary.make("large")
     let property = sampleProperty(&ids, name: "Large house")
@@ -52,15 +52,43 @@ import Testing
         events: events,
         attachments: attachments
     )
-    let today = try #require(CivilDate(isoText: "2026-11-01"))
-    let elapsed = try ContinuousClock().measure {
-        try store.importSnapshot(snapshot)
-        _ = try store.nowSummary(today: today)
-    }
-    #expect(try store.snapshot().events.count == 5_000)
-    #expect(try store.snapshot().attachments.count == 2_000)
+    try store.importSnapshot(snapshot)
     _ = try BlobStore.ingest(recordDirectory: store.directory, bytes: payload, now: now)
-    let summary = try store.nowSummary(today: today)
-    #expect(summary.isHeld == false)
-    #expect(elapsed < .seconds(30))
+
+    let today = try #require(CivilDate(isoText: "2026-11-01"))
+    let clock = ContinuousClock()
+    let openedStart = clock.now
+    let reopened = try RecordStore(directory: store.directory)
+    let read = try reopened.snapshot()
+    let opened = openedStart.duration(to: clock.now)
+    #expect(read.events.count == 5_000)
+    #expect(read.attachments.count == 2_000)
+
+    let summarised = try clock.measure {
+        let summary = try reopened.nowSummary(today: today)
+        #expect(!summary.isHeld)
+        #expect(summary.needsAttention.count + summary.comingUp.count == 1)
+    }
+    let timeline = clock.measure {
+        let page = Timeline.group(read.events, limit: 100)
+        #expect(page.flatMap(\.months).flatMap(\.entries).count == 100)
+    }
+    let search = try clock.measure {
+        let hits = try reopened.search("Service 499")
+        #expect(hits.contains { $0.title == "Service 4999" })
+    }
+    let documents = clock.measure {
+        // Metadata-only preparation equivalent to choosing a document kind in the library.
+        let kinds = Set(read.attachments.map(\.kind))
+        let rows = read.attachments.filter { $0.kind == .AttachmentKind.other }
+        #expect(rows.count == 2_000)
+        #expect(kinds.count == 1)
+        #expect(rows.contains { $0.filename == "manual-0.txt" })
+    }
+    print("Large record: open \(opened), Now \(summarised), Timeline \(timeline), Search \(search), Documents \(documents)")
+    #expect(opened < .seconds(10))
+    #expect(summarised < .seconds(10))
+    #expect(timeline < .seconds(3))
+    #expect(search < .seconds(3))
+    #expect(documents < .seconds(3))
 }

@@ -12,37 +12,7 @@ public enum DemoProperty {
         return builder.make()
     }
 
-    public static let blobs: [String: Data] = {
-        let payloads = [
-            "%PDF-1.1\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\nAsKept demo invoice\n",
-            "AsKept demo HRV manual\n",
-            "AsKept demo air conditioner manual\n",
-            "AsKept demo terrace photo\n",
-            "AsKept demo kitchen photo\n",
-            "AsKept demo oven warranty\n",
-            "AsKept demo window specification\n",
-            "AsKept demo softener invoice\n",
-            "AsKept demo switchboard photo\n",
-            "AsKept demo dishwasher manual\n",
-        ]
-        let hashes = [
-            "8710d1adbf682a9da2461d70b8b7bf6d9b6455d09b755cdf63bb2ee7690e0135",
-            "3d2f31f6299ae3f024036b2dd6172e5aca871864cca40fdccf711ea08bd4d758",
-            "f366371dc9cdc12758f963145cf55d64deaf042f47e3990983e2f9f70c33459b",
-            "26146b5e7346872c1b79016166c00c9e6ae0a794cdd7992bf6eab97150002950",
-            "48fb6a1457b068d3f942331249d88bf4a9eb250fa4e73736d113b1b8a101e4cc",
-            "1a50808af084938da79e417605d38a64fa358a4d9911043516790c84d0f7d051",
-            "1df00cf8978a798f9f09163c327c49d08c88440217cf1e56163fada764b061d0",
-            "f2496060d43b680e6f3288b3ac2e422b41b308474794185937ff43ec0a967569",
-            "463a0224cf8664807e2cae04f4552c6fd9c50336892e8cf67159cc91b36bf9b5",
-            "31a0e8ab09b41bfd418d1a4e8d7cfc6e38e26b737f44250392937d121f8209a2",
-        ]
-        var blobs: [String: Data] = [:]
-        for (hash, text) in zip(hashes, payloads) {
-            blobs[hash] = Data(text.utf8)
-        }
-        return blobs
-    }()
+    public static let blobs = Dictionary(uniqueKeysWithValues: DemoEvidence.files.map { (SHA256.hex($0), $0) })
 }
 
 private struct Builder {
@@ -181,12 +151,12 @@ private struct Builder {
         _ = invoice
         _ = document("hrv-manual.pdf", title: "HRV manual", kind: .AttachmentKind.manual, hashIndex: 1, links: [.component(hrv)])
         _ = document("ac-manual.pdf", title: "Air conditioner manual", kind: .AttachmentKind.manual, hashIndex: 2, links: [.component(acIndoor), .component(acOutdoor)])
-        _ = document("terrace.jpg", title: "Terrace after oiling", kind: .AttachmentKind.photo, date: "2026-05-10", hashIndex: 3, links: [.component(decking)])
-        _ = document("kitchen.jpg", title: "Kitchen", kind: .AttachmentKind.photo, hashIndex: 4, links: [.space(kitchen)])
+        _ = document("terrace.bmp", title: "Terrace after oiling", kind: .AttachmentKind.photo, date: "2026-05-10", hashIndex: 3, links: [.component(decking)])
+        _ = document("kitchen.bmp", title: "Kitchen", kind: .AttachmentKind.photo, hashIndex: 4, links: [.space(kitchen)])
         _ = document("oven-warranty.pdf", title: "Oven warranty", kind: .AttachmentKind.warranty, hashIndex: 5, links: [.component(oven)])
         _ = document("windows.pdf", title: "Window specification", kind: .AttachmentKind.specification, hashIndex: 6, links: [.component(windows)])
         _ = document("softener.pdf", title: "Softener invoice", kind: .AttachmentKind.invoice, date: "2023", hashIndex: 7, links: [.component(softener)])
-        _ = document("switchboard.jpg", title: "Switchboard", kind: .AttachmentKind.photo, hashIndex: 8, links: [.component(switchboard)])
+        _ = document("switchboard.bmp", title: "Switchboard", kind: .AttachmentKind.photo, hashIndex: 8, links: [.component(switchboard)])
         _ = document("dishwasher.pdf", title: "Dishwasher manual", kind: .AttachmentKind.manual, hashIndex: 9, links: [.component(dishwasher)])
 
         _ = upperBath
@@ -340,24 +310,12 @@ private struct Builder {
         hashIndex: Int,
         links targets: [AttachmentLinkTarget]
     ) -> EntityID {
-        let hashes = [
-            "8710d1adbf682a9da2461d70b8b7bf6d9b6455d09b755cdf63bb2ee7690e0135",
-            "3d2f31f6299ae3f024036b2dd6172e5aca871864cca40fdccf711ea08bd4d758",
-            "f366371dc9cdc12758f963145cf55d64deaf042f47e3990983e2f9f70c33459b",
-            "26146b5e7346872c1b79016166c00c9e6ae0a794cdd7992bf6eab97150002950",
-            "48fb6a1457b068d3f942331249d88bf4a9eb250fa4e73736d113b1b8a101e4cc",
-            "1a50808af084938da79e417605d38a64fa358a4d9911043516790c84d0f7d051",
-            "1df00cf8978a798f9f09163c327c49d08c88440217cf1e56163fada764b061d0",
-            "f2496060d43b680e6f3288b3ac2e422b41b308474794185937ff43ec0a967569",
-            "463a0224cf8664807e2cae04f4552c6fd9c50336892e8cf67159cc91b36bf9b5",
-            "31a0e8ab09b41bfd418d1a4e8d7cfc6e38e26b737f44250392937d121f8209a2",
-        ]
         let now = stamp()
         let id = ids.next()
-        let data = DemoProperty.blobs[hashes[hashIndex]]!
+        let data = DemoEvidence.files[hashIndex]
         let links = targets.map { AttachmentLink(id: ids.next(), target: $0) }
         attachments.append(Attachment(
-            id: id, sha256: hashes[hashIndex], byteSize: Int64(data.count), mediaType: mediaType(filename),
+            id: id, sha256: SHA256.hex(data), byteSize: Int64(data.count), mediaType: mediaType(filename),
             filename: filename, createdAt: now, updatedAt: now, kind: kind, title: title,
             documentDate: date.flatMap(PartialDate.init(isoText:)), links: links
         ))
@@ -365,7 +323,7 @@ private struct Builder {
     }
 
     private func mediaType(_ filename: String) -> String {
-        filename.hasSuffix(".jpg") ? "image/jpeg" : "application/pdf"
+        filename.hasSuffix(".bmp") ? "image/bmp" : "application/pdf"
     }
 
     private func completion(_ count: Int, _ unit: Schedule.Interval.Unit) -> String {

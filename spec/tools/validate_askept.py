@@ -302,12 +302,21 @@ def validate(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive")
+    parser.add_argument("--fingerprint", action="store_true", help="print the verified snapshot and blob digests")
     args = parser.parse_args()
     try:
-        _, record = validate(args.archive)
+        manifest, record = validate(args.archive)
     except (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile) as error:
         print(error, file=sys.stderr)
         return 1
+    if args.fingerprint:
+        fingerprint = {
+            "record_id": manifest["record_id"],
+            "record_sha256": manifest["record"]["sha256"],
+            "blobs": sorted(manifest["blobs"], key=lambda blob: blob["sha256"]),
+        }
+        print(json.dumps(fingerprint, indent=2, sort_keys=True))
+        return 0
     unknown = sorted(set(record) - {"property", *COLLECTIONS.values()})
     if unknown:
         print("unknown members: " + ", ".join(unknown))
