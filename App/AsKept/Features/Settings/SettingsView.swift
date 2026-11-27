@@ -56,6 +56,7 @@ struct SettingsView: View {
                     }
                 }
             }
+            .recordForm()
             .formStyle(.grouped)
             .navigationTitle("Settings")
             .toolbar {

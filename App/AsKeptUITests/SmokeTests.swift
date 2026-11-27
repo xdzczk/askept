@@ -1,4 +1,7 @@
 import XCTest
+#if os(iOS)
+import UIKit
+#endif
 
 @MainActor
 final class SmokeTests: XCTestCase {
@@ -44,14 +47,11 @@ final class SmokeTests: XCTestCase {
         tap("logEvent", in: app)
         enter("Repainted the hall", in: app.textFields["eventTitle"])
         tap("saveEvent", in: app)
-        #if os(macOS)
-        let event = app.buttons.matching(NSPredicate(
-            format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "timeline-", "Repainted the hall"
+        let event = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "timeline-", "Repainted the hall"
         )).firstMatch
         tapElement(event)
-        #else
-        tapText("Repainted the hall", in: app)
-        #endif
+        XCTAssertTrue(element("eventDetail", in: app).waitForExistence(timeout: 10))
 
         open("Property", icon: "house", in: app)
         #if os(iOS)
@@ -120,6 +120,82 @@ final class SmokeTests: XCTestCase {
         tap("propertySwitcher", in: app)
         tapText("Brīvības nams", in: app)
         XCTAssertTrue(element("retryUnavailableProperty", in: app).waitForNonExistence(timeout: 6))
+    }
+
+    func testBrandReviewScreens() {
+        let app = launch()
+        XCTAssertTrue(app.staticTexts["The living record of your home."].waitForExistence(timeout: 20))
+        capture("first-launch", in: app)
+        tap("exploreSample", in: app)
+        XCTAssertTrue(element("nowPropertyHeading", in: app).waitForExistence(timeout: 12), app.debugDescription)
+        capture("now-light", in: app)
+
+        reviewDestination("Property", icon: "house", in: app)
+        XCTAssertTrue(element("propertyComponents", in: app).waitForExistence(timeout: 10))
+        capture("property", in: app)
+        tap("propertyComponents", in: app)
+        tap("componentRow", in: app)
+        XCTAssertTrue(element("componentIdentity", in: app).waitForExistence(timeout: 10))
+        capture("component", in: app)
+
+        reviewDestination("Timeline", icon: "clock", in: app)
+        XCTAssertTrue(element("logEvent", in: app).waitForExistence(timeout: 10))
+        capture("timeline", in: app)
+
+        reviewDestination("Documents", icon: "doc", in: app)
+        XCTAssertTrue(element(sampleInvoice, in: app).waitForExistence(timeout: 10))
+        capture("documents", in: app)
+
+        reviewDestination("Search", icon: "magnifyingglass", in: app)
+        let search = app.textFields["searchField"]
+        enter("Comfo", in: search)
+        XCTAssertTrue(element("search-result-component", in: app).waitForExistence(timeout: 10))
+        #if os(iOS)
+        if app.keyboards.firstMatch.exists { search.typeText("\n") }
+        #endif
+        capture("search", in: app)
+    }
+
+    func testDarkAppearanceShowsSampleProperty() {
+        let app = launch(arguments: ["--test-dark-appearance"])
+        tap("exploreSample", in: app)
+        XCTAssertTrue(element("nowPropertyHeading", in: app).waitForExistence(timeout: 12), app.debugDescription)
+        capture("now-dark", in: app)
+    }
+
+    #if os(iOS)
+    func testIPadPropertyOverview() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout") }
+        let app = launch()
+        tap("exploreSample", in: app)
+        XCTAssertTrue(element("nowPropertyHeading", in: app).waitForExistence(timeout: 12))
+        reviewDestination("Property", icon: "house", in: app)
+        XCTAssertTrue(element("propertyComponents", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("sidebar-house", in: app).exists)
+        capture("property-multicolumn", in: app)
+    }
+    #endif
+
+    private func reviewDestination(_ title: String, icon: String, in app: XCUIApplication) {
+        if app.tabBars.buttons[title].exists {
+            tapElement(app.tabBars.buttons[title])
+        } else {
+            tap("sidebar-\(icon)", in: app)
+        }
+    }
+
+    private func capture(_ name: String, in app: XCUIApplication) {
+        #if os(macOS)
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 8))
+        let screenshot = window.screenshot()
+        #else
+        let screenshot = XCUIScreen.main.screenshot()
+        #endif
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     private func launch(arguments: [String] = []) -> XCUIApplication {

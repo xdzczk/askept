@@ -84,6 +84,7 @@ struct RestoreCopySheet: View {
                         Button("Keep Both") { choose(.keepBoth) }
                     }
                 }
+                .recordForm()
                 .formStyle(.grouped)
                 .navigationTitle("Restore a copy")
                 .toolbar {

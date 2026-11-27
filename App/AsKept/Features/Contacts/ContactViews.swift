@@ -30,6 +30,7 @@ struct ContactList: View {
                     .accessibilityIdentifier("addContact")
             }
         }
+        .recordList()
         .navigationTitle("Contacts")
         .sheet(isPresented: $adding) {
             ContactForm(draft: ContactDraft(), title: "New contact", save: property.addContact)
@@ -73,6 +74,7 @@ struct ContactDetail: View {
                     }
                 }
             }
+            .recordList()
             .disabled(working)
             .navigationTitle(contact.name)
             .toolbar {
@@ -209,6 +211,7 @@ struct ContactForm: View {
                 }
                 TextField("Notes", text: $draft.notes, axis: .vertical)
             }
+            .recordForm()
             .disabled(working)
             .navigationTitle(title)
             .toolbar {

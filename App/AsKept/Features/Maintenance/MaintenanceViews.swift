@@ -21,6 +21,7 @@ struct RuleList: View {
                     .accessibilityIdentifier("addRule")
             }
         }
+        .recordList()
         .navigationTitle("Maintenance")
         .sheet(isPresented: $adding) {
             RuleForm(property: property, draft: RuleDraft(today: property.today()), save: property.addRule)
@@ -113,6 +114,7 @@ struct RuleForm: View {
                     preview(history)
                 }
             }
+            .recordForm()
             .disabled(working)
             .navigationTitle(existing == nil ? "New maintenance rule" : "Edit maintenance rule")
             .onChange(of: draft.reminderLimit) { _, limit in
@@ -282,6 +284,7 @@ struct RuleDetail: View {
                     Button("Delete rule…", role: .destructive) { deleting = true }
                 }
             }
+            .recordList()
             .disabled(working)
             .navigationTitle(rule.title)
             .toolbar {
