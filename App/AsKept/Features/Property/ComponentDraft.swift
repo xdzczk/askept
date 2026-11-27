@@ -17,6 +17,8 @@ struct ComponentDraft: Equatable, Sendable {
     var spaceIDs: [EntityID] = []
     var systemIDs: [EntityID] = []
     var specs: [SpecDraft] = []
+    var installation = PartialDateDraft()
+    var carryRules = false
 
     static func from(_ component: Component) -> ComponentDraft {
         ComponentDraft(

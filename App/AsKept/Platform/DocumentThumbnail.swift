@@ -18,7 +18,8 @@ enum DocumentThumbnail {
         }
         let directory = directory ?? URL.cachesDirectory.appendingPathComponent("AsKept/thumbnails", isDirectory: true)
         let cache = cacheFile(for: attachment, in: directory)
-        if let source = CGImageSourceCreateWithURL(cache as CFURL, nil),
+        if FileManager.default.fileExists(atPath: cache.path),
+           let source = CGImageSourceCreateWithURL(cache as CFURL, nil),
            let cached = CGImageSourceCreateImageAtIndex(source, 0, nil) {
             return cached
         }

@@ -13,8 +13,9 @@ struct PropertyDraft: Equatable {
 
     static var localDefaults: PropertyDraft {
         let locale = Locale.current
+        let region = locale.region?.identifier ?? ""
         return PropertyDraft(
-            countryCode: locale.region?.identifier ?? "",
+            countryCode: region.utf8.count == 2 ? region : "",
             timeZone: TimeZone.current.identifier,
             currencyCode: locale.currency?.identifier ?? "EUR"
         )

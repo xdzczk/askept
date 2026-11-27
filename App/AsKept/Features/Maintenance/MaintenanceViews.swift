@@ -202,7 +202,7 @@ struct MaintenanceActions: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 if let next = pendingSkip?.statusAfterSave.pending?.opens {
-                    Text("Next due \(Timeline.label(.day(next))). Your last recorded work stays the same.")
+                    Text("Next due \(RecordDate.label(.day(next))). Your last recorded work stays the same.")
                 } else {
                     Text("This occurrence is recorded as skipped. Your last recorded work stays the same.")
                 }
@@ -336,6 +336,7 @@ private struct RuleLink: View {
                 }
             }
         }
+        .accessibilityIdentifier("ruleRow")
     }
 }
 

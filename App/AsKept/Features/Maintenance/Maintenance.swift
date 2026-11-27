@@ -6,17 +6,17 @@ enum MaintenancePhrasing {
         let count = max(count, 0)
         switch phase {
         case .upcoming:
-            return count == 1 ? "1 thing is coming up." : "\(count) things are coming up."
+            return count == 1 ? String(localized: "1 thing is coming up.") : String(localized: "\(count) things are coming up.")
         case .dueSoon:
-            return count == 1 ? "1 thing is due soon." : "\(count) things are due soon."
+            return count == 1 ? String(localized: "1 thing is due soon.") : String(localized: "\(count) things are due soon.")
         case .due:
-            return count == 1 ? "1 thing is due." : "\(count) things are due."
+            return count == 1 ? String(localized: "1 thing is due.") : String(localized: "\(count) things are due.")
         case .overdue:
-            return count == 1 ? "1 thing is overdue." : "\(count) things are overdue."
+            return count == 1 ? String(localized: "1 thing is overdue.") : String(localized: "\(count) things are overdue.")
         case .notScheduled:
-            return count == 1 ? "1 thing is not scheduled." : "\(count) things are not scheduled."
+            return count == 1 ? String(localized: "1 thing is not scheduled.") : String(localized: "\(count) things are not scheduled.")
         case .unsupported:
-            return count == 1 ? "1 rule cannot be evaluated." : "\(count) rules cannot be evaluated."
+            return count == 1 ? String(localized: "1 rule cannot be evaluated.") : String(localized: "\(count) rules cannot be evaluated.")
         }
     }
 
@@ -25,9 +25,9 @@ enum MaintenancePhrasing {
             if phase == .unsupported { return String(localized: "This schedule needs a newer version of AsKept.") }
             return String(localized: "No due date yet.")
         }
-        let date = Timeline.label(.day(occurrence.opens))
+        let date = RecordDate.label(.day(occurrence.opens))
         if occurrence.opens != occurrence.closes {
-            let end = Timeline.label(.day(occurrence.closes))
+            let end = RecordDate.label(.day(occurrence.closes))
             if phase == .overdue { return String(localized: "Window ended \(end)") }
             return String(localized: "Window: \(date) to \(end)")
         }
@@ -37,20 +37,20 @@ enum MaintenancePhrasing {
     }
 
     static func skipped(_ title: String) -> String {
-        "\(title) was skipped. It was not done."
+        String(localized: "\(title) was skipped. It was not done.")
     }
 
     static func lastDone(_ date: PartialDate) -> String {
         switch date {
         case .year:
-            return "Last recorded in \(Timeline.label(date))."
+            return String(localized: "Last recorded in \(RecordDate.label(date)).")
         case .month, .day:
-            return "Last done \(Timeline.label(date))."
+            return String(localized: "Last done \(RecordDate.label(date)).")
         }
     }
 
     static func nextDue(_ date: CivilDate) -> String {
-        "Next due \(Timeline.label(.day(date)))."
+        String(localized: "Next due \(RecordDate.label(.day(date))).")
     }
 }
 
@@ -67,20 +67,31 @@ struct ReminderRequest: Hashable, Sendable {
 
 enum ReminderSync {
     /// Exactly the planner's list when reminders are on, and nothing when they are off.
-    static func requests(from planned: [PlannedNotification], enabled: Bool, hour: Int, minute: Int) -> [ReminderRequest] {
+    static func requests(from planned: [PlannedNotification], enabled: Bool, hour: Int, minute: Int,
+                         titles: [String: String] = [:]) -> [ReminderRequest] {
         guard enabled else { return [] }
         let hour = min(max(hour, 0), 23)
         let minute = min(max(minute, 0), 59)
         return planned.map { item in
             ReminderRequest(
                 identifier: item.identifier,
-                body: item.sentence,
+                body: titles[item.identifier].map { notification(item, title: $0) } ?? item.sentence,
                 year: item.date.year,
                 month: item.date.month,
                 day: item.date.day,
                 hour: hour,
                 minute: minute
             )
+        }
+    }
+
+    private static func notification(_ item: PlannedNotification, title: String) -> String {
+        let date = RecordDate.label(.day(item.date))
+        switch item.kind {
+        case .dueSoon:
+            return String(localized: "\(title) is due soon, on \(date).")
+        case .due:
+            return String(localized: "\(title) is due on \(date).")
         }
     }
 }

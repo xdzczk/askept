@@ -12,7 +12,7 @@ struct AsKeptApp: App {
                 ContentUnavailableView(
                     "The library could not be opened",
                     systemImage: "externaldrive.badge.exclamationmark",
-                    description: Text(boot.message ?? "AsKept could not open its library on this device.")
+                    description: Text(boot.message ?? String(localized: "AsKept could not open its library on this device."))
                 )
             }
         }
@@ -21,6 +21,31 @@ struct AsKeptApp: App {
         #endif
         .commands {
             CommandGroup(replacing: .newItem) { }
+            RecordCommands()
+        }
+    }
+}
+
+
+private struct LogEventActionKey: FocusedValueKey {
+    typealias Value = () -> Void
+}
+
+extension FocusedValues {
+    var logEventAction: (() -> Void)? {
+        get { self[LogEventActionKey.self] }
+        set { self[LogEventActionKey.self] = newValue }
+    }
+}
+
+private struct RecordCommands: Commands {
+    @FocusedValue(\.logEventAction) private var logEvent
+
+    var body: some Commands {
+        CommandMenu("Record") {
+            Button("Log an event") { logEvent?() }
+                .keyboardShortcut("l")
+                .disabled(logEvent == nil)
         }
     }
 }

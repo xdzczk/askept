@@ -17,6 +17,8 @@ final class LibraryScreenModel {
     private(set) var restoring = false
     private(set) var selectionRevision = 0
     private var started = false
+    private(set) var isOpeningLibrary = true
+    private(set) var libraryReadError: String?
     private(set) var errorMessage: String?
 
     init(environment: AppEnvironment) {
@@ -31,7 +33,7 @@ final class LibraryScreenModel {
         do {
             _ = try await Task.detached { try library.removeAbandonedStaging() }.value
         } catch {
-            restoreNotice = "AsKept could not clear some abandoned local files."
+            restoreNotice = String(localized: "AsKept could not clear some abandoned local files.")
         }
         do {
             let failures = try await Task.detached {
@@ -52,17 +54,74 @@ final class LibraryScreenModel {
                 return failures
             }.value
             if failures != 0 {
-                restoreNotice = "AsKept could not rebuild a held record. It can still be viewed and exported."
+                restoreNotice = String(localized: "AsKept could not rebuild a held record. It can still be viewed and exported.")
             }
         } catch { reportRestoreError(error) }
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--test-held-record") {
+            await loadHeldTestRecord()
+        }
+        #endif
         await reload()
+        isOpeningLibrary = false
         await environment.refreshReminders()
+        await collectOldBlobs(now: now)
     }
+
+    private func collectOldBlobs(now: Instant, defaults: UserDefaults = .standard) async {
+        let key = "askept.lastCleanup"
+        let milliseconds = now.millisecondsSinceUnixEpoch
+        if let previous = Int64(defaults.string(forKey: key) ?? ""),
+           milliseconds >= previous && milliseconds - previous < 7 * 86_400_000 { return }
+        let editable = records.filter { $0.mode == .editable }.map(\.id)
+        guard !editable.isEmpty else { return }
+        let library = environment.library
+        do {
+            try await Task.detached {
+                for id in editable { _ = try library.open(id).garbageCollect(now: now) }
+            }.value
+            defaults.set(String(milliseconds), forKey: key)
+        } catch {
+            if restoreNotice == nil && restoreError == nil {
+                restoreNotice = String(localized: "AsKept could not clean up some unused file data.")
+            }
+        }
+    }
+
+    #if DEBUG
+    private func loadHeldTestRecord() async {
+        do {
+            let snapshot = DemoProperty.make()
+            let now = environment.clock.now()
+            let library = environment.library
+            try await Task.detached {
+                guard try library.summary(snapshot.property.id) == nil else { return }
+                let source = try AsKeptArchive.read(
+                    AsKeptArchive.export(snapshot: snapshot, blobs: DemoProperty.blobs, exportedAt: now)
+                )
+                guard var document = try JSONSerialization.jsonObject(with: source.recordJSON) as? [String: Any],
+                      var manifest = try JSONSerialization.jsonObject(with: source.manifestJSON) as? [String: Any] else {
+                    throw ArchiveError.invalidManifest
+                }
+                document["future_collection"] = []
+                let record = try JSONSerialization.data(withJSONObject: document, options: [.sortedKeys])
+                manifest["record"] = ["path": "record.json", "sha256": SHA256.hex(record), "bytes": record.count]
+                let held = HeldDocuments(record: record, manifest: try JSONSerialization.data(withJSONObject: manifest))
+                try library.install(snapshot, destination: .newRecord, held: held) { directory in
+                    for bytes in source.blobs.values {
+                        _ = try BlobStore.ingest(recordDirectory: directory, bytes: bytes, now: now)
+                    }
+                }
+            }.value
+        } catch { reportRestoreError(error) }
+    }
+    #endif
 
     func reload() async {
         let library = environment.library
         do {
             let loaded = try await Task.detached { try library.records() }.value
+            libraryReadError = nil
             records = loaded.sorted { lhs, rhs in
                 if lhs.updatedAt != rhs.updatedAt { return lhs.updatedAt > rhs.updatedAt }
                 return lhs.id < rhs.id
@@ -72,7 +131,7 @@ final class LibraryScreenModel {
             }
             selectedID = records.first { !$0.needsNewerApp }?.id ?? records.first?.id
         } catch {
-            errorMessage = Phrasing.message(for: error)
+            libraryReadError = Phrasing.message(for: error, fallback: String(localized: "AsKept could not read its local property library."))
         }
     }
 
@@ -217,7 +276,9 @@ final class LibraryScreenModel {
     }
 
     func reportRestoreError(_ error: Error) {
-        restoreError = Phrasing.message(for: error)
+        let failure = error as NSError
+        guard failure.domain != NSCocoaErrorDomain || failure.code != NSUserCancelledError else { return }
+        restoreError = Phrasing.message(for: error, fallback: String(localized: "AsKept could not open this copy. Check that the file is available and there is enough storage on this device."))
     }
 
     private func inspectRestore(_ file: ImportFile, passphrase: String? = nil) async throws {
@@ -289,7 +350,7 @@ final class LibraryScreenModel {
         if incoming.fullyUnderstood {
             await environment.refreshReminders()
         } else {
-            restoreNotice = "This record is held read-only. This device will give no maintenance guidance or reminders for it until AsKept is updated."
+            restoreNotice = String(localized: "This record is held read-only. This device will give no maintenance guidance or reminders for it until AsKept is updated.")
         }
     }
 

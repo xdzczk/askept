@@ -40,6 +40,11 @@ struct PartialDateDraft: Hashable, Sendable {
         }
     }
 
+    var validDate: PartialDate? {
+        do { return try date() }
+        catch { return nil }
+    }
+
     func optionalDate() throws -> PartialDate? {
         if year.isEmpty && (precision == .year || month.isEmpty) &&
             (precision != .day || day.isEmpty) { return nil }

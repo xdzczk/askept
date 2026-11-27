@@ -46,7 +46,7 @@ struct WarrantySection: View {
                         VStack(alignment: .leading) {
                             Text(warranty.provider ?? String(localized: "Warranty"))
                             if let end = warranty.endsOn {
-                                Text("Ends \(Timeline.label(end))")
+                                Text("Ends \(RecordDate.label(end))")
                                     .font(.subheadline).foregroundStyle(.secondary)
                             }
                         }
@@ -85,8 +85,8 @@ struct WarrantyDetail: View {
             List {
                 Section {
                     LabeledContent("Component", value: property.subjectTitle(.component(warranty.componentID)))
-                    if let start = warranty.startsOn { LabeledContent("Starts", value: Timeline.label(start)) }
-                    if let end = warranty.endsOn { LabeledContent("Ends", value: Timeline.label(end)) }
+                    if let start = warranty.startsOn { LabeledContent("Starts", value: RecordDate.label(start)) }
+                    if let end = warranty.endsOn { LabeledContent("Ends", value: RecordDate.label(end)) }
                     if let contact = snapshot.contacts.first(where: { $0.id == warranty.contactID }) {
                         NavigationLink {
                             ContactDetail(property: property, id: contact.id)

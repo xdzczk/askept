@@ -1,12 +1,13 @@
 import AsKeptArchive
 import AsKeptCore
 import AsKeptStore
+import Foundation
 
-/// Sentences the app shows. Later milestones add maintenance phrasing here.
+/// User-facing explanations for errors from the record and copy workflows.
 enum Phrasing {
     static let heldMaintenanceNotice = String(localized: "This record was written by a newer version of AsKept. Some maintenance information may not be understood by this version. Update AsKept to restore maintenance guidance.")
 
-    static let heldNotice = "This record was written by a newer version of AsKept. It can be viewed and exported here, but not changed until this app is updated."
+    static let heldNotice = String(localized: "This record was written by a newer version of AsKept. It can be viewed and exported here, but not changed until this app is updated.")
 
     static func message(for error: Error, fallback: String = String(localized: "The record could not be saved.")) -> String {
         if let form = error as? FormError {
@@ -15,31 +16,31 @@ enum Phrasing {
         if let age = error as? AgeError {
             switch age {
             case .emptyPassphrase:
-                return "A passphrase is required."
+                return String(localized: "A passphrase is required.")
             case .workFactor:
-                return "This file asks for more work than this version will spend on a passphrase."
+                return String(localized: "This file asks for more work than this version will spend on a passphrase.")
             case .keyDerivation:
-                return "AsKept could not get enough memory to process this passphrase. Try again when more memory is available."
+                return String(localized: "AsKept could not get enough memory to process this passphrase. Try again when more memory is available.")
             case .header, .truncated:
-                return "This file is damaged and was not opened."
+                return String(localized: "This file is damaged and was not opened.")
             case .passphrase:
-                return "That passphrase did not open the file."
+                return String(localized: "That passphrase did not open the file.")
             }
         }
         if let archive = error as? ArchiveError {
             switch archive {
             case .newerMajor(let version):
-                return "This file is format \(version). This version of AsKept will not open it."
+                return String(localized: "This file is format \(version). This version of AsKept will not open it.")
             case .archiveLimit:
-                return "The copy exceeds this version’s archive metadata limits."
+                return String(localized: "The copy exceeds this version’s archive metadata limits.")
             case .invalidManifest:
-                return "The copy’s manifest is invalid."
+                return String(localized: "The copy’s manifest is invalid.")
             case .wrongRecordHash, .alteredBlob, .missingBlob, .truncated:
-                return "This file is damaged and was not imported."
+                return String(localized: "This file is damaged and was not imported.")
             case .unreferencedBlob, .unexpectedEntry, .duplicateEntry, .pathTraversal:
-                return "This file is not an AsKept record."
+                return String(localized: "This file is not an AsKept record.")
             case .invalidRecord, .duplicateIdentifier, .danglingReference:
-                return "This file's record does not hold together, so it was not imported."
+                return String(localized: "This file's record does not hold together, so it was not imported.")
             }
         }
         guard let error = error as? StoreError else {
@@ -47,37 +48,52 @@ enum Phrasing {
         }
         switch error {
         case .notFound:
-            return "That item is no longer in the record."
+            return String(localized: "That item is no longer in the record.")
         case .recordChanged:
-            return "The local record changed. Open the copy again to review the current record before replacing it."
+            return String(localized: "The local record changed. Open the copy again to review the current record before replacing it.")
         case .recordExists:
-            return "That record is already in the library."
+            return String(localized: "That record is already in the library.")
         case .newerSchema:
-            return "This record needs a newer version of AsKept."
+            return String(localized: "This record needs a newer version of AsKept.")
         case .missingSchema:
-            return "The database schema is missing from this build."
+            return String(localized: "This build is missing part of AsKept. Reinstall or update it to open this record.")
         case .corruptRecord:
-            return "This record could not be read."
+            return String(localized: "This record could not be read.")
         case .historyBlocksDeletion(let count):
-            return "This has \(count) history \(count == 1 ? "entry" : "entries"). Delete them with it, or keep the item."
+            if count == 1 { return String(localized: "This item has one history entry. Delete it with the item or keep the item.") }
+            return String(localized: "This item has \(count) history entries. Delete them with the item or keep the item.")
         case .childrenBlockDeletion(let count):
-            return "Move or delete \(count) \(count == 1 ? "child" : "children") first."
+            if count == 1 { return String(localized: "Move or delete the child item first.") }
+            return String(localized: "Move or delete these \(count) child items first.")
         case .contactBlocksDeletion:
-            return "This contact is named on history and cannot be deleted."
+            return String(localized: "This contact is named on history and cannot be deleted.")
         case .ruleKindMustBeWork:
-            return "A maintenance rule has to describe work."
+            return String(localized: "A maintenance rule has to describe work.")
         case .eventKindCannotResolve:
-            return "That event cannot be linked to a rule."
+            return String(localized: "That event cannot be linked to a rule.")
         case .skipChanged:
-            return "The rule changed. Review the new next due date before skipping."
+            return String(localized: "The rule changed. Review the new next due date before skipping.")
         case .skipNotAvailable:
-            return "There is no occurrence to skip."
+            return String(localized: "There is no occurrence to skip.")
         case .duplicateInstall:
-            return "A component already has an installation event."
+            return String(localized: "A component already has an installation event.")
         case .held:
             return heldNotice
         case .validation(let validation):
-            return validation.description
+            switch validation.code {
+            case .cycle:
+                return String(localized: "Choose a parent outside this item's own group.")
+            case .missingReference:
+                return String(localized: "A linked item is no longer in the record. Review your selections and try again.")
+            case .duplicateLink:
+                return String(localized: "This document is already linked to that item.")
+            case .duplicateMembership:
+                return String(localized: "This component is already linked to that space or system.")
+            case .invalidCurrency:
+                return FormError.currency.message
+            case .duplicateIdentifier, .invalidBlobHash, .negativeByteSize:
+                return String(localized: "AsKept could not save this change because the record information is inconsistent.")
+            }
         }
     }
 }
@@ -101,33 +117,33 @@ enum FormError: Error, Equatable {
     var message: String {
         switch self {
         case .emptyName:
-            "A name is required."
+            String(localized: "A name is required.")
         case .currency:
-            "The currency is a three-letter ISO code, such as EUR."
+            String(localized: "The currency is a three-letter ISO code, such as EUR.")
         case .timeZone:
-            "The time zone must be an IANA name, such as Europe/Riga."
+            String(localized: "The time zone must be an IANA name, such as Europe/Riga.")
         case .builtYear:
-            "The year built is a year from 0001 to 9999, or empty."
+            String(localized: "The year built is a year from 0001 to 9999, or empty.")
         case .country:
-            "The country is a two-letter code, or empty."
+            String(localized: "The country is a two-letter code, or empty.")
         case .date:
-            "Enter the date at the precision you know: a year, a month, or a day."
+            String(localized: "Enter the date at the precision you know: a year, a month, or a day.")
         case .cost:
-            "Enter an amount using the decimal separator for this device and the currency’s usual number of decimal places."
+            String(localized: "Enter an amount using the decimal separator for this device and the currency’s usual number of decimal places.")
         case .interval:
-            "Enter a positive repeat interval in the selected unit."
+            String(localized: "Enter a positive repeat interval in the selected unit.")
         case .earlyWindow:
-            "Enter an early window that is shorter than the gap between scheduled dates."
+            String(localized: "Enter an early window that is shorter than the gap between scheduled dates.")
         case .lead:
-            "The lead has to be zero or more, and no longer than the early window."
+            String(localized: "The lead has to be zero or more, and no longer than the early window.")
         case .warrantyDates:
-            "The warranty end date must be on or after the start date."
+            String(localized: "The warranty end date must be on or after the start date.")
         case .cameraPermission:
-            "Allow camera access in Settings, or attach a photo from Photos or Files."
+            String(localized: "Allow camera access in Settings, or attach a photo from Photos or Files.")
         case .cameraUnavailable:
-            "The camera is unavailable. Attach a photo from Photos or Files."
+            String(localized: "The camera is unavailable. Attach a photo from Photos or Files.")
         case .attachmentFile:
-            "Choose a regular file to attach."
+            String(localized: "Choose a regular file to attach.")
         }
     }
 }

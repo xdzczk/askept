@@ -11,7 +11,7 @@ struct EventDetail: View {
             List {
                 Section {
                     LabeledContent("Kind", value: EventEntry.label(event.kind))
-                    LabeledContent("Date", value: Timeline.label(event.occurredOn))
+                    LabeledContent("Date", value: RecordDate.label(event.occurredOn))
                     LabeledContent("Subject", value: property.subjectTitle(event.subject))
                     if let contact = property.snapshot?.contacts.first(where: { $0.id == event.contactID }) {
                         NavigationLink {
@@ -24,6 +24,7 @@ struct EventDetail: View {
                 RelatedDocuments(property: property, target: .event(id))
             }
             .navigationTitle(event.title)
+            .accessibilityIdentifier("eventDetail")
             .modifier(DocumentDrop(property: property, target: .event(id)))
             .toolbar {
                 if property.canEdit { Button("Edit event") { editing = true } }
@@ -43,7 +44,7 @@ struct EventRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(event.title)
-            Text("\(Timeline.label(event.occurredOn)) · \(EventEntry.label(event.kind))")
+            Text("\(RecordDate.label(event.occurredOn)) · \(EventEntry.label(event.kind))")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             if showSubject {

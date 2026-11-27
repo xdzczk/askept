@@ -38,6 +38,7 @@ struct ComponentList: View {
         NavigationLink {
             ComponentDetail(property: property, id: component.id)
         } label: { ComponentRow(component: component) }
+        .accessibilityIdentifier("componentRow")
     }
 }
 
@@ -88,6 +89,7 @@ struct ComponentDetail: View {
     let property: PropertyScreenModel
     let id: EntityID
     @State private var editing = false
+    @State private var logging = false
     @State private var replacing = false
     @State private var retiring = false
     @State private var deleting = false
@@ -109,6 +111,7 @@ struct ComponentDetail: View {
             Section("Identity") {
                 LabeledContent("Kind", value: ComponentDisplay.kind(component.kind.rawValue))
                 LabeledContent("Status", value: ComponentDisplay.status(component.status))
+                    .accessibilityIdentifier("componentIdentity")
                 if let manufacturer = component.manufacturer { LabeledContent("Manufacturer", value: manufacturer) }
                 if let model = component.model { LabeledContent("Model", value: model) }
                 if let serial = component.serialNumber {
@@ -133,17 +136,19 @@ struct ComponentDetail: View {
                     }
                 }
             }
+            if !property.isHeld, let latest = latestWork(snapshot) {
+                Section("Last recorded work") {
+                    NavigationLink {
+                        EventDetail(property: property, id: latest.id)
+                    } label: { EventRow(event: latest, property: property, showSubject: false) }
+                }
+            }
             SubjectMaintenance(property: property, subject: .component(id))
             WarrantySection(property: property, componentID: id)
             relatedContacts(snapshot)
             RelatedDocuments(property: property, target: .component(id), excludingKind: .AttachmentKind.warranty)
             HistorySection(property: property, subject: .component(id))
-            if property.canEdit && !preview.isBlockedByChildren {
-                Section {
-                    Button("Delete component…", role: .destructive) { deleting = true }
-                        .accessibilityIdentifier("deleteComponent")
-                }
-            } else if property.canEdit {
+            if property.canEdit && preview.isBlockedByChildren {
                 Text("Move or delete the parts of this component before deleting it.").foregroundStyle(.secondary)
             }
         }
@@ -154,15 +159,25 @@ struct ComponentDetail: View {
             if property.canEdit {
                 ToolbarItem(placement: .primaryAction) {
                     Menu("Component actions", systemImage: "ellipsis.circle") {
+                        Button("Log an event") { logging = true }
                         Button("Edit component") { editing = true }
                         if component.status != .ComponentStatus.retired {
                             Button("Retire component…") { retiring = true }
                             Button("Replace component…") { replacing = true }
                         }
+                        if !preview.isBlockedByChildren {
+                            Divider()
+                            Button("Delete component…", role: .destructive) { deleting = true }
+                        }
                     }
+                    .accessibilityIdentifier("componentActions")
                     .disabled(working)
                 }
             }
+        }
+        .sheet(isPresented: $logging) {
+            EventForm(property: property, draft: property.newEventDraft(subject: .component(id)), title: "Log an event",
+                      attachingAfterSave: true, save: { try await property.logEvent($0) })
         }
         .sheet(isPresented: $editing) {
             ComponentForm(property: property, draft: .from(component), title: "Edit component", editing: id) {
@@ -170,7 +185,7 @@ struct ComponentDetail: View {
             }
         }
         .sheet(isPresented: $replacing) {
-            ComponentForm(property: property, draft: replacementDraft(component), title: "Replacement component") {
+            ComponentForm(property: property, draft: replacementDraft(component), title: "Replacement component", replacing: id) {
                 _ = try await property.replace(id, with: $0)
             }
         }
@@ -235,6 +250,11 @@ struct ComponentDetail: View {
         }
     }
 
+    private func latestWork(_ snapshot: RecordSnapshot) -> Event? {
+        let work = snapshot.events.filter { $0.subject == .component(id) && Outcome.isWorkKind($0.kind.rawValue) }
+        return Timeline.group(work, limit: 1).first?.months.first?.entries.first?.event
+    }
+
     private func replacementDraft(_ component: Component) -> ComponentDraft {
         ComponentDraft(name: component.name, kind: component.kind.rawValue, parentID: component.parentID,
                        spaceIDs: component.spaceIDs, systemIDs: component.systemIDs)
@@ -256,6 +276,7 @@ struct ComponentForm: View {
     @State var draft: ComponentDraft
     var title: LocalizedStringKey
     var editing: EntityID?
+    var replacing: EntityID?
     var save: (ComponentDraft) async throws -> Void
     @Environment(\.dismiss) private var dismiss
     @FocusState private var nameFocused: Bool
@@ -281,6 +302,18 @@ struct ComponentForm: View {
                             Text("No parent").tag(EntityID?.none)
                             ForEach(parents) { Text($0.name).tag(Optional($0.id)) }
                         }
+                    }
+                }
+                if editing == nil {
+                    DisclosureGroup("Installation date (optional)") {
+                        PartialDateFields(draft: $draft.installation)
+                    }
+                }
+                if let replacing, !property.transferableRules(for: replacing).isEmpty {
+                    Section {
+                        Toggle("Carry maintenance rules forward", isOn: $draft.carryRules)
+                    } footer: {
+                        Text("The old rules are paused. Recorded work stays with the original component.")
                     }
                 }
                 if !property.spaces.isEmpty {

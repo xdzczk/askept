@@ -29,8 +29,8 @@ final class AppEnvironment {
     }
 
     func refreshReminders(defaults: UserDefaults = .standard) async {
-        let enabled = defaults.object(forKey: "remindersEnabled") as? Bool ?? true
-        let hour = defaults.object(forKey: "reminderHour") as? Int ?? 9
+        let enabled = defaults.object(forKey: "remindersEnabled") == nil || defaults.bool(forKey: "remindersEnabled")
+        let hour = defaults.object(forKey: "reminderHour") == nil ? 9 : defaults.integer(forKey: "reminderHour")
         let minute = defaults.integer(forKey: "reminderMinute")
         await reminders.refresh(library: library, now: clock.now(), enabled: enabled, hour: hour, minute: minute)
     }
@@ -46,16 +46,16 @@ final class AppEnvironment {
     }
 
     private static func libraryRoot() throws -> URL {
-        let arguments = ProcessInfo.processInfo.arguments
         #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("--temporary-library") {
             return FileManager.default.temporaryDirectory
                 .appendingPathComponent("askept-test-\(UUID().uuidString)", isDirectory: true)
         }
-        #endif
         if let flag = arguments.firstIndex(of: "--library"), arguments.indices.contains(flag + 1) {
             return URL(fileURLWithPath: arguments[flag + 1], isDirectory: true)
         }
+        #endif
         return try FileManager.default.url(
             for: .applicationSupportDirectory,
             in: .userDomainMask,
@@ -75,7 +75,7 @@ final class Boot {
         do {
             environment = try AppEnvironment.live()
         } catch {
-            message = "AsKept could not open its library on this device."
+            message = String(localized: "AsKept could not open its library on this device.")
         }
     }
 }

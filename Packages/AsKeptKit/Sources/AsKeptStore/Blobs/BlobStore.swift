@@ -119,13 +119,18 @@ public enum BlobStore {
     }
 
     public static func damagedTitles(recordDirectory: URL, attachments: [Attachment]) -> [String] {
+        var measurements: [String: StoredBlob] = [:]
+        var missing: Set<String> = []
         var titles: [String] = []
         for attachment in attachments {
-            let url = location(recordDirectory: recordDirectory, sha256: attachment.sha256)
-            guard let blob = try? digest(url), blob.sha256 == attachment.sha256, blob.byteSize == attachment.byteSize else {
-                titles.append(attachment.title ?? attachment.filename)
-                continue
+            let hash = attachment.sha256
+            if measurements[hash] == nil && !missing.contains(hash) {
+                let url = location(recordDirectory: recordDirectory, sha256: hash)
+                do { measurements[hash] = try digest(url) }
+                catch { missing.insert(hash) }
             }
+            if let blob = measurements[hash], blob.sha256 == hash, blob.byteSize == attachment.byteSize { continue }
+            titles.append(attachment.title ?? attachment.filename)
         }
         return titles
     }

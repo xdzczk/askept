@@ -2,7 +2,6 @@ import AsKeptArchive
 import AsKeptCore
 import AsKeptStore
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct SettingsView: View {
     let environment: AppEnvironment
@@ -12,8 +11,11 @@ struct SettingsView: View {
     @AppStorage("remindersEnabled") private var remindersEnabled = true
     @AppStorage("reminderHour") private var reminderHour = 9
     @AppStorage("reminderMinute") private var reminderMinute = 0
-    @State private var verification: String?
-    @State private var encryptCopy = false
+    @AppStorage(ExportLog.revisionKey) private var exportRevision = 0
+    @State private var verification: RecordVerification?
+    @State private var verifying = false
+    @State private var collecting = false
+    @State private var encryptCopy = true
     @State private var passphrase = ""
     @State private var confirm = ""
     @State private var preparing = false
@@ -23,100 +25,54 @@ struct SettingsView: View {
     @State private var message: String?
     @State private var deletingRecord: RecordSummary?
     @State private var confirmDelete = false
-    @State private var deletionError: String?
+    @State private var deleting = false
+    @State private var addingProperty = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("This device") {
-                    Text("This device keeps its own copy of the record. Nothing here is shared with another device, and there is no list of devices.")
-                    LabeledContent("Library") {
-                        Text(environment.library.root.path)
-                            .font(.caption)
-                            .textSelection(.enabled)
+                    Text("This device keeps its own property library.")
+                    if let selected { LabeledContent("Open property", value: selected.name) }
+                    Button("Create another property") { addingProperty = true }
+                }
+                reminders
+                copies
+                recordCheck
+                if environment.allowsSampleInSettings {
+                    Section("Sample property") {
+                        Button("Explore sample property") { loadSample() }
                     }
                 }
-                Section("Reminders") {
-                    Toggle("Reminders on this device", isOn: $remindersEnabled)
-                    Stepper("Hour \(reminderHour)", value: $reminderHour, in: 0...23)
-                    Stepper("Minute \(reminderMinute)", value: $reminderMinute, in: 0...59)
-                    Text("Reminders, when they are scheduled, belong to this device only. Turning them on here does not change any other device, and logging work somewhere else does not cancel them. The time is the property's time zone.")
-                }
-                Section("Copies") {
-                    Text("Export and import copy a whole record. Later changes on either side are not carried across.")
-                    if let last = lastCopyText {
-                        Text(last)
-                    } else if library.selectedID != nil {
-                        Text("This device has not made a copy of the open record yet.")
-                    }
-                    Toggle("Encrypt this copy", isOn: $encryptCopy)
-                        .onChange(of: encryptCopy) { _, _ in
-                            passphrase = ""
-                            confirm = ""
-                        }
-                    if encryptCopy {
-                        SecureField("Passphrase", text: $passphrase)
-                        SecureField("Confirm passphrase", text: $confirm)
-                        Text("A forgotten passphrase cannot be recovered. AsKept does not keep it, and there is no account that can reset it.")
-                    } else {
-                        Text("This copy is not encrypted. Anyone who has the file can read it.")
-                    }
-                    Button(preparing ? "Preparing the copy…" : "Export a copy") {
-                        Task { await export() }
-                    }
-                    .disabled(preparing || library.selectedID == nil)
-                    .accessibilityIdentifier("exportCopy")
-                    Button("Restore a copy", action: restoreCopy)
-                        .accessibilityIdentifier("restoreCopy")
-                    Button("Verify this record") {
-                        Task { await verify() }
-                    }
-                    if let verification {
-                        Text(verification)
-                    }
-                    if let message {
-                        Text(message).foregroundStyle(.red)
-                    }
-                }
-                if let selected = library.records.first(where: { $0.id == library.selectedID }) {
+                if let selected {
                     Section("Local property record") {
                         Button("Delete local property record…", role: .destructive) {
                             deletingRecord = selected
                             confirmDelete = true
                         }
-                        .disabled(preparing || library.restoring)
+                        .disabled(preparing || library.restoring || deleting)
                         .accessibilityIdentifier("deleteLocalRecord")
-                        if let deletionError { Text(deletionError).foregroundStyle(.red) }
-                    }
-                }
-                if environment.allowsSampleInSettings {
-                    Section("Sample") {
-                        Button("Load the sample property") {
-                            Task { try? await library.loadSample() }
-                        }
                     }
                 }
             }
+            .formStyle(.grouped)
             .navigationTitle("Settings")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                        .disabled(preparing || deleting)
                 }
             }
         }
+        .sheet(isPresented: $addingProperty) { NewPropertyForm(library: library) }
+        .interactiveDismissDisabled(preparing || deleting)
+        .alert("AsKept settings", isPresented: $message.isPresent) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(message ?? "") }
         .alert("Delete local property record?", isPresented: $confirmDelete, presenting: deletingRecord) { record in
-            Button("Delete from This Device", role: .destructive) {
-                Task {
-                    deletionError = nil
-                    do {
-                        try await library.delete(record.id)
-                        dismiss()
-                    } catch {
-                        deletionError = Phrasing.message(for: error)
-                    }
-                }
-            }
+            Button("Delete from this device", role: .destructive) { delete(record) }
             Button("Cancel", role: .cancel) {}
         } message: { record in
             Text("This permanently removes “\(record.name)” and its documents from this device. Exported copies stay where you saved them.")
@@ -131,27 +87,121 @@ struct SettingsView: View {
         #endif
     }
 
-    private var lastCopyText: String? {
-        guard let id = library.selectedID, let instant = ExportLog.lastExport(id) else { return nil }
-        let date = timeZone.flatMap { instant.civilDate(inTimeZone: $0) }?.isoText ?? String(instant.isoText.prefix(10))
-        return "Last copy written on this device: \(date)."
+    private var selected: RecordSummary? {
+        library.records.first { $0.id == library.selectedID }
+    }
+
+    private var reminders: some View {
+        Section("Reminders") {
+            Toggle("Reminders on this device", isOn: $remindersEnabled)
+            if remindersEnabled {
+                DatePicker("Reminder time", selection: reminderTime, displayedComponents: .hourAndMinute)
+                Text("The time uses the property’s time zone.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                if let problem = environment.reminders.lastProblem {
+                    Label(problem, systemImage: "exclamationmark.circle").font(.footnote)
+                }
+            }
+        }
+    }
+
+    private var reminderTime: Binding<Date> {
+        Binding(
+            get: {
+                Calendar.current.date(bySettingHour: reminderHour, minute: reminderMinute, second: 0, of: Date()) ?? Date()
+            },
+            set: {
+                let parts = Calendar.current.dateComponents([.hour, .minute], from: $0)
+                reminderHour = parts.hour ?? 9
+                reminderMinute = parts.minute ?? 0
+            }
+        )
+    }
+
+    private var copies: some View {
+        Section("Copies") {
+            Text("Export makes an .askept copy of the property and its documents. Later edits stay on the device where you make them.")
+            if let selected, selected.mode != .newerDatabaseSchema {
+                let last = lastCopy(selected.id, revision: exportRevision)
+                if let last {
+                    LabeledContent("Last successful export", value: last)
+                } else {
+                    Text("No copy has been exported on this device.").foregroundStyle(.secondary)
+                }
+                Toggle("Encrypt the copy", isOn: $encryptCopy)
+                    .onChange(of: encryptCopy) { clearPassphrase() }
+                if encryptCopy {
+                    SecureField("Passphrase", text: $passphrase)
+                    SecureField("Confirm passphrase", text: $confirm)
+                    Text("You’ll need this passphrase to open the copy. A forgotten passphrase cannot be recovered.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Text("Anyone with the unencrypted file can read it.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Button("Export a copy") { Task { await export() } }
+                    .disabled(preparing)
+                    .accessibilityIdentifier("exportCopy")
+                if preparing { ProgressView("Preparing your copy") }
+            }
+            Button("Restore a copy", action: restoreCopy)
+                .disabled(preparing)
+                .accessibilityIdentifier("restoreCopy")
+        }
+    }
+
+    private var recordCheck: some View {
+        Section("Record care") {
+            Button("Verify record") { Task { await verify() } }
+                .disabled(verifying || selected == nil || library.selectedNeedsNewerApp)
+                .accessibilityIdentifier("verifyRecord")
+            if verifying { ProgressView("Checking documents and record") }
+            if let verification {
+                if verification.damagedTitles.isEmpty && verification.integrityOK && verification.foreignKeysOK {
+                    Label("The record checks out.", systemImage: "checkmark.circle")
+                } else {
+                    if !verification.integrityOK || !verification.foreignKeysOK {
+                        Label("Some record information could not be verified.", systemImage: "exclamationmark.circle")
+                    }
+                    if !verification.damagedTitles.isEmpty {
+                        Label("Missing or damaged documents", systemImage: "exclamationmark.circle")
+                        ForEach(Array(verification.damagedTitles.enumerated()), id: \.offset) { _, title in
+                            Text(title)
+                        }
+                    }
+                }
+            }
+            if selected?.mode == .editable {
+                Button("Remove unused file data") { Task { await collect() } }.disabled(collecting)
+                Text("Only file data older than 30 days that no document uses is eligible.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func lastCopy(_ id: EntityID, revision: Int) -> String? {
+        guard let instant = ExportLog.lastExport(id) else { return nil }
+        if let day = instant.civilDate(inTimeZone: timeZone ?? "UTC") { return RecordDate.label(.day(day)) }
+        return String(instant.isoText.prefix(10))
+    }
+
+    private func clearPassphrase() {
+        passphrase = ""
+        confirm = ""
     }
 
     private func export() async {
-        message = nil
-        if encryptCopy {
-            guard passphrase.isEmpty == false else {
-                message = "A passphrase is required."
-                return
-            }
-            guard passphrase == confirm else {
-                message = "The two passphrases do not match."
-                return
-            }
+        guard !preparing else { return }
+        if encryptCopy && passphrase.isEmpty {
+            message = String(localized: "A passphrase is required.")
+            return
+        }
+        if encryptCopy && passphrase != confirm {
+            message = String(localized: "The two passphrases do not match.")
+            return
         }
         let submitted = encryptCopy ? passphrase : nil
-        passphrase = ""
-        confirm = ""
+        clearPassphrase()
         preparing = true
         defer { preparing = false }
         do {
@@ -164,25 +214,58 @@ struct SettingsView: View {
             exportFile = file
             #endif
         } catch {
-            message = Phrasing.message(for: error)
+            message = Phrasing.message(for: error, fallback: String(localized: "The copy could not be saved. Check the destination and available space."))
         }
     }
 
     private func verify() async {
+        guard !verifying else { return }
+        verifying = true
+        verification = nil
+        defer { verifying = false }
         do {
-            guard let store = try await library.openSelected() else {
-                verification = "No record is open."
-                return
-            }
-            let report = try await Task.detached { try store.verify() }.value
-            if report.damagedTitles.isEmpty && report.integrityOK && report.foreignKeysOK {
-                verification = "The record checks out."
-            } else {
-                let names = report.damagedTitles.joined(separator: ", ")
-                verification = names.isEmpty ? "The database did not check out." : "Damaged: \(names)"
-            }
+            guard let store = try await library.openSelected() else { throw StoreError.notFound }
+            verification = try await Task.detached { try store.verify() }.value
         } catch {
-            verification = Phrasing.message(for: error)
+            message = Phrasing.message(for: error, fallback: String(localized: "AsKept could not verify the open record."))
+        }
+    }
+
+    private func collect() async {
+        guard !collecting else { return }
+        collecting = true
+        defer { collecting = false }
+        do {
+            guard let store = try await library.openSelected() else { throw StoreError.notFound }
+            let now = environment.clock.now()
+            let removed = try await Task.detached { try store.garbageCollect(now: now) }.value
+            message = removed.isEmpty ? String(localized: "There was no unused file data to remove.")
+                : String(localized: "Unused file data was removed.")
+        } catch {
+            message = Phrasing.message(for: error, fallback: String(localized: "AsKept could not remove unused file data."))
+        }
+    }
+
+    private func loadSample() {
+        Task {
+            do {
+                _ = try await library.loadSample()
+                dismiss()
+            } catch { message = Phrasing.message(for: error) }
+        }
+    }
+
+    private func delete(_ record: RecordSummary) {
+        guard !deleting else { return }
+        deleting = true
+        Task {
+            defer { deleting = false }
+            do {
+                try await library.delete(record.id)
+                dismiss()
+            } catch {
+                message = Phrasing.message(for: error, fallback: String(localized: "AsKept could not remove this property from the device."))
+            }
         }
     }
 }

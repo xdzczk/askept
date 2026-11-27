@@ -142,7 +142,12 @@ public final class RecordStore: Sendable {
         try deleteContainer(id, kind: .system, includingHistory: includingHistory)
     }
 
-    public func addComponent(_ component: Component) throws { try mutate { $0.components.append(component) } }
+    public func addComponent(_ component: Component, installation: Event? = nil) throws {
+        try mutate { snapshot in
+            snapshot.components.append(component)
+            try addInstallation(installation, for: component.id, to: &snapshot)
+        }
+    }
     public func updateComponent(_ component: Component) throws {
         try mutate { snapshot in
             guard let index = snapshot.components.firstIndex(where: { $0.id == component.id }) else {
@@ -172,13 +177,32 @@ public final class RecordStore: Sendable {
         }
     }
 
-    public func replaceComponent(_ id: EntityID, with replacement: Component, now: Instant) throws {
+    public func replaceComponent(
+        _ id: EntityID, with replacement: Component, now: Instant, installation: Event? = nil,
+        carriedRuleIDs: [EntityID: EntityID] = [:]
+    ) throws {
         try mutate { snapshot in
             guard let index = snapshot.components.firstIndex(where: { $0.id == id }) else { throw StoreError.notFound }
             snapshot.components[index].status = .ComponentStatus.retired
             snapshot.components[index].replacedByID = replacement.id
             snapshot.components[index].updatedAt = now
             snapshot.components.append(replacement)
+            try addInstallation(installation, for: replacement.id, to: &snapshot)
+            var copies: [MaintenanceRule] = []
+            for index in snapshot.maintenanceRules.indices {
+                var rule = snapshot.maintenanceRules[index]
+                guard let newID = carriedRuleIDs[rule.id] else { continue }
+                guard rule.subject == .component(id), rule.isActive else { throw StoreError.notFound }
+                snapshot.maintenanceRules[index].isActive = false
+                snapshot.maintenanceRules[index].updatedAt = now
+                rule.id = newID
+                rule.subject = .component(replacement.id)
+                rule.createdAt = now
+                rule.updatedAt = now
+                copies.append(rule)
+            }
+            guard copies.count == carriedRuleIDs.count else { throw StoreError.notFound }
+            snapshot.maintenanceRules.append(contentsOf: copies)
         }
     }
 
@@ -674,6 +698,14 @@ private enum RuleLinking {
             if installs[component, default: 0] > 1 { throw StoreError.duplicateInstall }
         }
     }
+}
+
+private func addInstallation(_ event: Event?, for component: EntityID, to snapshot: inout RecordSnapshot) throws {
+    guard let event else { return }
+    guard event.kind == .EventKind.installed, event.subject == .component(component), event.ruleID == nil else {
+        throw StoreError.notFound
+    }
+    snapshot.events.append(event)
 }
 
 private func removeEvents(_ ids: [EntityID], from snapshot: inout RecordSnapshot) {

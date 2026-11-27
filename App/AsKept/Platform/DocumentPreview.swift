@@ -21,7 +21,9 @@ struct DocumentPreview: View {
             .navigationTitle("Document preview")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button("Done") { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("closeDocumentPreview")
                 }
             }
         }

@@ -134,7 +134,8 @@ final class PropertyScreenModel {
     func addComponent(_ draft: ComponentDraft) async throws -> EntityID {
         let id = identifiers.next()
         let component = try component(id: id, draft: draft, createdAt: clock.now(), status: .ComponentStatus.active, replacedBy: nil)
-        try await write { try $0.addComponent(component) }
+        let installation = try installationEvent(for: component, draft: draft)
+        try await write { try $0.addComponent(component, installation: installation) }
         return id
     }
 
@@ -168,8 +169,28 @@ final class PropertyScreenModel {
             status: .ComponentStatus.active,
             replacedBy: nil
         )
-        try await write { try $0.replaceComponent(id, with: replacement, now: now) }
+        let installation = try installationEvent(for: replacement, draft: draft)
+        let ruleIDs = draft.carryRules ? transferableRules(for: id).map { ($0.id, identifiers.next()) } : []
+        let carried = Dictionary(uniqueKeysWithValues: ruleIDs)
+        try await write {
+            try $0.replaceComponent(id, with: replacement, now: now, installation: installation, carriedRuleIDs: carried)
+        }
         return replacementID
+    }
+
+    func transferableRules(for id: EntityID) -> [MaintenanceRule] {
+        (snapshot?.maintenanceRules ?? []).filter {
+            $0.subject == .component(id) && $0.isActive && RuleDraft($0) != nil && Outcome.isWorkKind($0.eventKind.rawValue)
+        }
+    }
+
+    private func installationEvent(for component: Component, draft: ComponentDraft) throws -> Event? {
+        guard let date = try draft.installation.optionalDate() else { return nil }
+        return Event(
+            id: identifiers.next(), kind: .EventKind.installed, title: String(localized: "\(component.name) installed"),
+            occurredOn: date, subject: .component(component.id),
+            createdAt: component.createdAt, updatedAt: component.updatedAt
+        )
     }
 
     func deleteComponent(_ id: EntityID, includingHistory: Bool) async throws {

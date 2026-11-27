@@ -308,7 +308,8 @@ private struct StructureForm: View {
         let parents = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0.draft.parentID) })
         return items.filter { item in
             var cursor: EntityID? = item.id
-            while let id = cursor {
+            var visited: Set<EntityID> = []
+            while let id = cursor, visited.insert(id).inserted {
                 if id == editing.id { return false }
                 cursor = parents[id] ?? nil
             }

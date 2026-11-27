@@ -61,11 +61,11 @@ struct TimelineView: View {
                 Section(String(year.year)) {
                     ForEach(year.months, id: \.heading) { month in
                         if month.undatedWithinYear {
-                            Text(month.heading)
+                            Text(RecordDate.heading(month))
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         } else if year.months.count > 1 || month.undatedWithinYear {
-                            Text(month.heading)
+                            Text(RecordDate.heading(month))
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
@@ -112,7 +112,7 @@ struct HistorySection: View {
             ForEach(years, id: \.year) { year in
                 ForEach(year.months, id: \.heading) { month in
                     if month.undatedWithinYear {
-                        Text(month.heading)
+                        Text(RecordDate.heading(month))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -262,7 +262,7 @@ struct EventForm: View {
 
     @ViewBuilder
     private func maintenancePreview(_ rule: MaintenanceRule, today: CivilDate) -> some View {
-        if let date = try? EventEntry.partialDate(draft) {
+        if let date = draft.date.validDate {
             if let next = property.logPreview(ruleID: rule.id, on: date, today: today) {
                 Text(MaintenancePhrasing.nextDue(next))
                     .accessibilityIdentifier("nextDuePreview")

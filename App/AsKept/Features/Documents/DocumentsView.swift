@@ -35,6 +35,7 @@ struct DocumentDraft {
 struct DocumentsView: View {
     let property: PropertyScreenModel?
     @State private var kind: Vocabulary?
+    @State private var scope = DocumentScope.all
 
     var body: some View {
         Group {
@@ -48,7 +49,8 @@ struct DocumentsView: View {
     }
 
     private func library(_ property: PropertyScreenModel, snapshot: RecordSnapshot) -> some View {
-        let visible = snapshot.attachments.filter { kind == nil || $0.kind == kind }
+        let visible = snapshot.attachments.filter { (kind == nil || $0.kind == kind) && scope.includes($0) }
+        let choices = DocumentScope.choices(snapshot)
         let kinds = Set(snapshot.attachments.map(\.kind)).sorted { $0.rawValue < $1.rawValue }
         return List {
             if property.canEdit {
@@ -64,28 +66,73 @@ struct DocumentsView: View {
                     }
                 }
             }
+            if !choices.isEmpty {
+                Picker("Linked to", selection: $scope) {
+                    Text("Everywhere").tag(DocumentScope.all)
+                    Text("Property only").tag(DocumentScope.property)
+                    ForEach(choices) { item in
+                        Text(item.title).tag(DocumentScope.linked(item.id))
+                    }
+                }
+            }
             if visible.isEmpty {
                 ContentUnavailableView(
-                    kind == nil ? "No documents yet" : "No documents of this kind",
+                    kind == nil && scope == .all ? "No documents yet" : "No matching documents",
                     systemImage: "doc",
-                    description: kind == nil ? Text("Add invoices, photos, and manuals to your property record.") : nil
+                    description: kind == nil && scope == .all
+                        ? Text("Add invoices, photos, and manuals to your property record.") : nil
                 )
             }
             ForEach(visible) { attachment in
                 NavigationLink {
                     DocumentDetail(property: property, id: attachment.id)
                 } label: {
-                    DocumentRow(property: property, attachment: attachment)
+                    DocumentRow(property: property, attachment: attachment, showsLinks: true)
                 }
+                .accessibilityIdentifier("document-\(attachment.id.rawValue)")
             }
         }
         .modifier(DocumentDrop(property: property))
+        .onChange(of: choices.map(\.id)) { _, ids in
+            if case .linked(let target) = scope, !ids.contains(target) { scope = .all }
+        }
+    }
+}
+
+private enum DocumentScope: Hashable {
+    case all
+    case property
+    case linked(AttachmentLinkTarget)
+
+    func includes(_ attachment: Attachment) -> Bool {
+        switch self {
+        case .all: true
+        case .property: attachment.links.isEmpty
+        case .linked(let target): attachment.links.contains { $0.target == target }
+        }
+    }
+
+    struct Choice: Identifiable {
+        let id: AttachmentLinkTarget
+        let title: String
+    }
+
+    static func choices(_ snapshot: RecordSnapshot) -> [Choice] {
+        let targets = Set(snapshot.attachments.lazy.flatMap { $0.links.lazy.map(\.target) })
+        if targets.isEmpty { return [] }
+        let choices = snapshot.spaces.map { Choice(id: .space($0.id), title: $0.name) }
+            + snapshot.systems.map { Choice(id: .system($0.id), title: $0.name) }
+            + snapshot.components.map { Choice(id: .component($0.id), title: $0.name) }
+            + snapshot.events.lazy.filter { targets.contains(.event($0.id)) }
+                .map { Choice(id: .event($0.id), title: "\($0.title) · \(RecordDate.label($0.occurredOn))") }
+        return choices.filter { targets.contains($0.id) }
     }
 }
 
 struct DocumentRow: View {
     let property: PropertyScreenModel
     let attachment: Attachment
+    var showsLinks = false
     @State private var thumbnail: CGImage?
 
     var body: some View {
@@ -105,7 +152,12 @@ struct DocumentRow: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 if let date = attachment.documentDate {
-                    Text(Timeline.label(date)).font(.caption).foregroundStyle(.secondary)
+                    Text(RecordDate.label(date)).font(.caption).foregroundStyle(.secondary)
+                }
+                if showsLinks && !attachment.links.isEmpty {
+                    let count = attachment.links.count
+                    Text(count == 1 ? "Linked to one item" : "Linked to \(count) items")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
@@ -149,7 +201,7 @@ struct DocumentDetail: View {
                 LabeledContent("Original filename", value: attachment.filename)
                 LabeledContent("Kind", value: DocumentDraft.label(attachment.kind))
                 if let date = attachment.documentDate {
-                    LabeledContent("Document date", value: Timeline.label(date))
+                    LabeledContent("Document date", value: RecordDate.label(date))
                 }
                 if let notes = attachment.notes { Text(notes) }
             }
@@ -242,10 +294,24 @@ struct RelatedDocuments: View {
     var allowsAdding = true
     @State private var linking = false
 
+    private var historyTargets: Set<AttachmentLinkTarget> {
+        let subject: SubjectRef
+        switch target {
+        case .component(let id): subject = .component(id)
+        case .space(let id): subject = .space(id)
+        case .system(let id): subject = .system(id)
+        default: return []
+        }
+        if kind != nil { return [] }
+        return Set((property.snapshot?.events ?? []).lazy.filter { $0.subject == subject }.map { .event($0.id) })
+    }
+
     var body: some View {
+        let related = historyTargets
         let items = property.snapshot?.attachments.filter { attachment in
             (kind == nil || attachment.kind == kind) && attachment.kind != excludingKind &&
-                (target.map { target in attachment.links.contains { $0.target == target } } ?? attachment.links.isEmpty)
+                (target.map { anchor in attachment.links.contains { $0.target == anchor || related.contains($0.target) } }
+                 ?? attachment.links.isEmpty)
         } ?? []
         if !items.isEmpty || (property.canEdit && allowsAdding) {
             Section(kind == .AttachmentKind.warranty ? "Warranty documents" : "Documents") {
@@ -282,14 +348,8 @@ private struct DocumentDetailsForm: View {
                 TextField("Title", text: $draft.title)
                     .accessibilityIdentifier("documentTitle")
                 LabeledContent("Original filename", value: attachment.filename)
-                Picker("Kind", selection: $draft.kind) {
-                    ForEach(DocumentDraft.kinds, id: \.self) { kind in
-                        Text(DocumentDraft.label(kind)).tag(kind.rawValue)
-                    }
-                    if !DocumentDraft.kinds.contains(attachment.kind) {
-                        Text(attachment.kind.rawValue).tag(attachment.kind.rawValue)
-                    }
-                }
+                OpenVocabularyPicker("Kind", value: $draft.kind, choices: DocumentDraft.kinds.map(\.rawValue),
+                                     label: { Vocabulary($0).map(DocumentDraft.label) ?? $0 })
                 Section("Document date (optional)") {
                     PartialDateFields(draft: $draft.date)
                 }
@@ -339,7 +399,7 @@ private struct LinkDocumentForm: View {
             choices("Systems", property.systems.map { ($0.name, .system($0.id)) }, linked: linked)
             choices("Spaces", property.spaces.map { ($0.name, .space($0.id)) }, linked: linked)
             choices("Events", (property.snapshot?.events ?? []).reversed().map {
-                ("\($0.title) · \(Timeline.label($0.occurredOn))", .event($0.id))
+                ("\($0.title) · \(RecordDate.label($0.occurredOn))", .event($0.id))
             }, linked: linked)
         }
     }

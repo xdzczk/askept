@@ -6,6 +6,8 @@ struct RootView: View {
     @State private var library: LibraryScreenModel
     @State private var property: PropertyScreenModel?
     @State private var showSettings = false
+    @State private var loggingEvent = false
+    @State private var propertyReadError: String?
     @State private var showImporter = false
     @State private var importAfterSettings = false
     @State private var pendingOpenURL: URL?
@@ -22,8 +24,27 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if library.records.isEmpty {
+            if let message = library.libraryReadError {
+                ContentUnavailableView {
+                    Label("Could not open the library", systemImage: "externaldrive.badge.exclamationmark")
+                } description: {
+                    Text(message)
+                } actions: {
+                    Button("Try again") { Task { await library.reload() } }
+                }
+            } else if library.isOpeningLibrary && library.records.isEmpty {
+                ProgressView("Opening your property library")
+            } else if library.records.isEmpty {
                 FirstLaunchView(library: library, restoreCopy: { showImporter = true })
+            } else if let message = propertyReadError ?? (property?.snapshot == nil ? property?.errorMessage : nil) {
+                ContentUnavailableView {
+                    Label("Could not open the property", systemImage: "house")
+                } description: {
+                    Text(message)
+                } actions: {
+                    Button("Try again") { Task { await openSelection() } }
+                    Button("Settings") { showSettings = true }
+                }
             } else if usesColumns {
                 SplitShell(environment: environment, library: library, property: property, showSettings: $showSettings)
             } else {
@@ -58,6 +79,13 @@ struct RootView: View {
                     showSettings = false
                 }
             )
+        }
+        .focusedSceneValue(\.logEventAction, property?.canEdit == true ? { loggingEvent = true } : nil)
+        .sheet(isPresented: $loggingEvent) {
+            if let property {
+                EventForm(property: property, draft: property.newEventDraft(), title: "Log an event",
+                          attachingAfterSave: true, save: { try await property.logEvent($0) })
+            }
         }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [RecordDocument.contentType, .data]) { result in
             switch result {
@@ -118,6 +146,7 @@ struct RootView: View {
     private func openSelection() async {
         property?.stop()
         property = nil
+        propertyReadError = nil
         do {
             guard let store = try await library.openSelected() else {
                 property = nil
@@ -135,7 +164,7 @@ struct RootView: View {
         } catch {
             guard !Task.isCancelled else { return }
             property = nil
-            library.reportRestoreError(error)
+            propertyReadError = Phrasing.message(for: error, fallback: String(localized: "AsKept could not open this local property."))
         }
     }
 

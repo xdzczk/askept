@@ -48,13 +48,13 @@ struct RestoreCopySheet: View {
             NavigationStack {
                 Form {
                     Text("This library already contains \(collision.local.name).")
-                    LabeledContent("Local record last changed", value: collision.local.updatedAt.isoText)
-                    LabeledContent("Incoming copy exported", value: collision.incoming.exportedAt.isoText)
+                    LabeledContent("Local record last changed", value: copyDate(collision.local.updatedAt))
+                    LabeledContent("Incoming copy exported", value: copyDate(collision.incoming.exportedAt))
                     if collision.isOlder {
                         Text("The incoming copy is older than the local record.")
                             .fontWeight(.semibold)
                     }
-                    Text("Import does not merge records. Replacing discards the current local copy after the replacement has been successfully imported.")
+                    Text("Replace updates the whole local record after the incoming copy has been verified. Keep Both creates a separate property record.")
                     if !collision.canKeepBoth {
                         Text("Update AsKept to keep both. This version can only import the incoming copy as a read-only record.")
                     }
@@ -72,7 +72,7 @@ struct RestoreCopySheet: View {
                 .navigationTitle("Restore a copy")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { choose(.cancel) }
+                        Button("Cancel") { choose(.cancel) }.keyboardShortcut(.cancelAction)
                     }
                 }
             }
@@ -80,6 +80,11 @@ struct RestoreCopySheet: View {
         case nil:
             ProgressView()
         }
+    }
+
+    private func copyDate(_ instant: Instant) -> String {
+        let date = Date(timeIntervalSince1970: Double(instant.millisecondsSinceUnixEpoch) / 1_000)
+        return date.formatted(date: .abbreviated, time: .shortened)
     }
 
     private func choose(_ choice: RestoreChoice) {

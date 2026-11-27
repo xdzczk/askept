@@ -5,6 +5,7 @@ struct NowView: View {
     let property: PropertyScreenModel?
     let needsNewerApp: Bool
     var openSettings: () -> Void = {}
+    @State private var logging = false
     @AppStorage(ExportLog.revisionKey) private var exportRevision = 0
 
     var body: some View {
@@ -32,6 +33,19 @@ struct NowView: View {
             }
         }
         .navigationTitle("Now")
+        .toolbar {
+            if property?.canEdit == true {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Log an event", systemImage: "plus") { logging = true }
+                }
+            }
+        }
+        .sheet(isPresented: $logging) {
+            if let property {
+                EventForm(property: property, draft: property.newEventDraft(), title: "Log an event",
+                          attachingAfterSave: true, save: { try await property.logEvent($0) })
+            }
+        }
     }
 
     private func overview(_ property: PropertyScreenModel, snapshot: RecordSnapshot, summary: NowSummary, today: CivilDate) -> some View {
@@ -39,7 +53,7 @@ struct NowView: View {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(snapshot.property.name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    Text(Timeline.label(.day(today))).foregroundStyle(.secondary)
+                    Text(RecordDate.label(.day(today))).foregroundStyle(.secondary)
                 }
                 if summary.isAllClear {
                     Label("All clear", systemImage: "checkmark.circle").font(.headline)
@@ -61,7 +75,7 @@ struct NowView: View {
                             } label: {
                                 VStack(alignment: .leading) {
                                     Text(property.subjectTitle(.component(warranty.componentID)))
-                                    Text("\(warranty.provider ?? String(localized: "Warranty")) ends \(Timeline.label(date))")
+                                    Text("\(warranty.provider ?? String(localized: "Warranty")) ends \(RecordDate.label(date))")
                                         .font(.subheadline).foregroundStyle(.secondary)
                                 }
                             }
