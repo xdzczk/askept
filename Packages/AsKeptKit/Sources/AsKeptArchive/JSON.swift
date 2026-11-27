@@ -17,31 +17,61 @@ enum JSONText {
         return try JSONSerialization.jsonObject(with: data)
     }
 
-    // Limit structural work and object allocations before asking Foundation to parse.
+    // Bound structural work and check names before Foundation can collapse object members.
     static func checkComplexity(_ data: Data) throws {
         try data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
-            var depth = 0
+            // A nil frame represents an array. Objects track only their own keys.
+            var containers: [Set<Data>?] = []
             var units = 0
-            var quoted = false
+            var stringStart: Int?
             var escaped = false
-            for byte in bytes {
-                if quoted {
-                    if escaped { escaped = false }
-                    else if byte == 92 { escaped = true }
-                    else if byte == 34 { quoted = false }
-                } else {
-                    switch byte {
-                    case 34: quoted = true; units += 1
-                    case 91, 123: depth += 1; units += 1
-                    case 93, 125: depth -= 1
-                    case 44, 58: units += 1
-                    default: continue
+            var hasEscape = false
+            let decoder = JSONDecoder()
+            for index in bytes.indices {
+                let byte = bytes[index]
+                if let start = stringStart {
+                    if escaped {
+                        escaped = false
+                    } else if byte == 92 {
+                        escaped = true
+                        hasEscape = true
+                    } else if byte == 34 {
+                        stringStart = nil
+                        guard let object = containers.indices.last, containers[object] != nil else { continue }
+                        var next = index + 1
+                        while next < bytes.count && isWhitespace(bytes[next]) { next += 1 }
+                        guard next < bytes.count, bytes[next] == 58 else { continue }
+                        // Decode an escaped string in isolation. No object parser sees unchecked names.
+                        let name: Data
+                        if hasEscape {
+                            let key = try decoder.decode(String.self, from: Data(bytes[start...index]))
+                            name = Data(key.utf8)
+                        } else {
+                            name = Data(bytes[(start + 1)..<index])
+                        }
+                        guard containers[object]?.insert(name).inserted == true else {
+                            throw ArchiveError.invalidRecord
+                        }
                     }
-                    guard depth >= 0 else { throw ArchiveError.invalidRecord }
-                    guard depth <= 64, units <= 2_000_000 else { throw ArchiveError.archiveLimit }
+                    continue
                 }
+                switch byte {
+                case 34: stringStart = index; hasEscape = false; units += 1
+                case 91: containers.append(nil); units += 1
+                case 123: containers.append([]); units += 1
+                case 93, 125:
+                    guard !containers.isEmpty else { throw ArchiveError.invalidRecord }
+                    containers.removeLast()
+                case 44, 58: units += 1
+                default: continue
+                }
+                guard containers.count <= 64, units <= 2_000_000 else { throw ArchiveError.archiveLimit }
             }
         }
+    }
+
+    private static func isWhitespace(_ byte: UInt8) -> Bool {
+        byte == 32 || byte == 10 || byte == 13 || byte == 9
     }
 
     static func equal(_ lhs: Data, _ rhs: Data) -> Bool {

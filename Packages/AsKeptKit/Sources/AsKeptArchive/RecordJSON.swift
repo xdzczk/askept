@@ -7,14 +7,14 @@ enum RecordJSON {
         "attachments", "components", "contacts", "events", "maintenance_rules", "property", "spaces", "systems", "warranties",
     ]
 
-    static func encode(_ snapshot: RecordSnapshot) -> Data {
+    static func encode(_ snapshot: RecordSnapshot) throws -> Data {
         let object: [String: Any] = [
             "property": property(snapshot.property),
             "spaces": snapshot.spaces.sorted { $0.id < $1.id }.map(space),
             "systems": snapshot.systems.sorted { $0.id < $1.id }.map(system),
             "components": snapshot.components.sorted { $0.id < $1.id }.map(component),
             "contacts": snapshot.contacts.sorted { $0.id < $1.id }.map(contact),
-            "maintenance_rules": snapshot.maintenanceRules.sorted { $0.id < $1.id }.map(rule),
+            "maintenance_rules": try snapshot.maintenanceRules.sorted { $0.id < $1.id }.map(rule),
             "events": snapshot.events.sorted { $0.id < $1.id }.map(event),
             "warranties": snapshot.warranties.sorted { $0.id < $1.id }.map(warranty),
             "attachments": snapshot.attachments.sorted { $0.id < $1.id }.map(attachment),
@@ -43,8 +43,8 @@ enum RecordJSON {
 
     /// True when encoding the decoded record would keep every JSON value.
     static func isFullyUnderstood(_ data: Data) -> Bool {
-        guard let snapshot = try? decode(data) else { return false }
-        return JSONText.equal(data, encode(snapshot))
+        guard let snapshot = try? decode(data), let encoded = try? encode(snapshot) else { return false }
+        return JSONText.equal(data, encoded)
     }
 
     private static func array<T>(_ value: Any?, _ decode: ([String: Any]) throws -> T) throws -> [T] {
@@ -254,14 +254,14 @@ enum RecordJSON {
         )
     }
 
-    private static func rule(_ rule: MaintenanceRule) -> [String: Any] {
+    private static func rule(_ rule: MaintenanceRule) throws -> [String: Any] {
         var object: [String: Any] = [
             "created_at": rule.createdAt.isoText,
             "event_kind": rule.eventKind.rawValue,
             "id": rule.id.rawValue,
             "is_active": rule.isActive,
             "lead_days": rule.leadDays,
-            "schedule": schedule(rule.schedule),
+            "schedule": try schedule(rule.schedule),
             "subject": subject(rule.subject),
             "title": rule.title,
             "updated_at": rule.updatedAt.isoText,
@@ -463,12 +463,12 @@ enum RecordJSON {
         }
     }
 
-    private static func schedule(_ text: String) -> Any {
-        if let data = text.data(using: .utf8),
-           let object = try? JSONSerialization.jsonObject(with: data) {
-            return object
+    private static func schedule(_ text: String) throws -> [String: Any] {
+        let object = try JSONText.parseUTF8(Data(text.utf8))
+        guard let schedule = dictionary(object), let type = schedule["type"] as? String, !type.isEmpty else {
+            throw ArchiveError.invalidRecord
         }
-        return text
+        return schedule
     }
 
     private static func scheduleText(_ value: Any?) throws -> String {

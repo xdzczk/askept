@@ -67,6 +67,13 @@ def object_json(raw):
     def invalid_constant(value):
         raise InvalidArchive("non-JSON numeric value " + value)
 
+    def unique_members(pairs):
+        result = {}
+        for name, value in pairs:
+            require(name not in result, "duplicate JSON object member")
+            result[name] = value
+        return result
+
     depth = units = 0
     quoted = escaped = False
     for byte in raw:
@@ -91,7 +98,7 @@ def object_json(raw):
         else:
             continue
         require(0 <= depth <= 64 and units <= 2_000_000, "JSON exceeds structural limits")
-    value = json.loads(raw.decode("utf-8"), parse_constant=invalid_constant)
+    value = json.loads(raw.decode("utf-8"), parse_constant=invalid_constant, object_pairs_hook=unique_members)
     require(isinstance(value, dict), "expected a JSON object")
     return value
 

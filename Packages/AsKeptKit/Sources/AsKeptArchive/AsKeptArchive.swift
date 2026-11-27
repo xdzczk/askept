@@ -50,14 +50,14 @@ public enum AsKeptArchive {
         for (hash, bytes) in blobs {
             guard SHA256.hex(bytes) == hash, UInt64(bytes.count) == sizes[hash] else { throw ArchiveError.alteredBlob }
         }
-        let record = RecordJSON.encode(snapshot)
+        let record = try RecordJSON.encode(snapshot)
         let manifest = Manifest.encode(snapshot: snapshot, record: record, blobs: sizes, exportedAt: exportedAt)
-        try validateOutputMetadata(manifest, record, blobCount: sizes.count)
         return try reexport(manifest: manifest, record: record, blobs: blobs)
     }
 
     /// Convenience API for small fixtures.
     public static func reexport(manifest: Data, record: Data, blobs: [String: Data]) throws -> Data {
+        try validateOutputMetadata(manifest, record, blobCount: blobs.count)
         var entries = metadataEntries(manifest: manifest, record: record)
         for (hash, data) in blobs.sorted(by: { $0.key < $1.key }) {
             entries.append(StoredZip.Entry(name: blobPath(hash), data: data))
@@ -70,7 +70,7 @@ public enum AsKeptArchive {
     ) throws {
         try snapshot.validate()
         let sizes = try attachmentSizes(snapshot)
-        let record = RecordJSON.encode(snapshot)
+        let record = try RecordJSON.encode(snapshot)
         let manifest = Manifest.encode(snapshot: snapshot, record: record, blobs: sizes, exportedAt: exportedAt)
         try write(manifest: manifest, record: record, sizes: sizes, to: destination, blob: blob)
     }
@@ -91,7 +91,7 @@ public enum AsKeptArchive {
         for (hash, bytes) in blobs {
             guard SHA256.hex(bytes) == hash else { throw ArchiveError.alteredBlob }
         }
-        return result(manifest: manifest, record: record, header: header, snapshot: snapshot, blobs: blobs)
+        return try result(manifest: manifest, record: record, header: header, snapshot: snapshot, blobs: blobs)
     }
 
     public static func read(from source: URL) throws -> ArchiveRead<URL> {
@@ -117,7 +117,7 @@ public enum AsKeptArchive {
             try output.synchronize()
             blobs[hash] = file
         }
-        return result(manifest: manifest, record: record, header: header, snapshot: snapshot, blobs: blobs, workspace: workspace)
+        return try result(manifest: manifest, record: record, header: header, snapshot: snapshot, blobs: blobs, workspace: workspace)
     }
 
     /// Revalidates retained documents and their original blobs before lift or re-export.
@@ -129,7 +129,7 @@ public enum AsKeptArchive {
             try verify(file, size: size, hash: hash)
             files[hash] = file
         }
-        return result(manifest: manifest, record: record, header: header, snapshot: snapshot, blobs: files)
+        return try result(manifest: manifest, record: record, header: header, snapshot: snapshot, blobs: files)
     }
 
     private static func open(_ source: URL) throws -> (Data, Data, Manifest, RecordSnapshot, StoredZip, [String: StoredZip.Member]) {
@@ -193,9 +193,9 @@ public enum AsKeptArchive {
     private static func result<Blob>(
         manifest: Data, record: Data, header: Manifest, snapshot: RecordSnapshot, blobs: [String: Blob],
         workspace: ArchiveWorkspace? = nil
-    ) -> ArchiveRead<Blob> {
+    ) throws -> ArchiveRead<Blob> {
         ArchiveRead(manifestJSON: manifest, recordJSON: record, snapshot: snapshot, blobs: blobs,
-                    fullyUnderstood: JSONText.equal(record, RecordJSON.encode(snapshot)), formatVersion: header.version,
+                    fullyUnderstood: JSONText.equal(record, try RecordJSON.encode(snapshot)), formatVersion: header.version,
                     exportedAt: header.exportedAt, recordID: header.recordID, workspace: workspace)
     }
 
