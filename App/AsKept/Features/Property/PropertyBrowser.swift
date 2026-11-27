@@ -74,6 +74,7 @@ struct PropertyBrowser: View {
                     }
                 }
             }
+            RelatedDocuments(property: property)
             Section("Maintenance") {
                 NavigationLink("Rules") { RuleList(property: property) }
             }
@@ -81,6 +82,7 @@ struct PropertyBrowser: View {
                 ContactList(property: property)
             }
         }
+        .modifier(DocumentDrop(property: property))
         .toolbar {
             if property.canEdit {
                 Menu("Add", systemImage: "plus") {
@@ -217,6 +219,7 @@ struct ContainerDetail: View {
                     }
                 }
             }
+            RelatedDocuments(property: property, target: documentTarget)
             HistorySection(property: property, subject: historySubject)
             Section("Components") {
                 ForEach(members) { component in
@@ -238,6 +241,7 @@ struct ContainerDetail: View {
             }
         }
         .navigationTitle(title ?? "Item")
+        .modifier(DocumentDrop(property: property, target: documentTarget))
         .sheet(isPresented: $editing) {
             NameSheet(title: "Rename", name: $name) {
                 Task { await rename() }
@@ -265,6 +269,13 @@ struct ContainerDetail: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(message ?? "")
+        }
+    }
+
+    private var documentTarget: AttachmentLinkTarget {
+        switch container {
+        case .space(let id): .space(id)
+        case .system(let id): .system(id)
         }
     }
 

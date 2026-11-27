@@ -244,10 +244,12 @@ final class PropertyScreenModel {
         return Timeline.group(filtered)
     }
 
-    func logEvent(_ draft: EventDraft) async throws {
+    @discardableResult
+    func logEvent(_ draft: EventDraft) async throws -> EntityID {
         let now = clock.now()
         let event = try makeEvent(id: identifiers.next(), draft: draft, createdAt: now, updatedAt: now)
         try await write { try $0.logEvent(event) }
+        return event.id
     }
 
     func updateEvent(_ id: EntityID, draft: EventDraft) async throws {
@@ -328,19 +330,53 @@ final class PropertyScreenModel {
         return (try? await Task.detached { try store.search(text) }.value) ?? []
     }
 
-    func attach(from source: URL, filename: String, title: String) async throws {
+    func attach(from source: URL, filename: String, title: String? = nil,
+                mediaType: String = "application/octet-stream", kind: Vocabulary = .AttachmentKind.other,
+                target: AttachmentLinkTarget? = nil) async throws {
         let now = clock.now()
         let row = Attachment(
             id: identifiers.next(),
             sha256: "pending",
             byteSize: 0,
-            mediaType: "application/octet-stream",
+            mediaType: mediaType,
             filename: filename,
             createdAt: now,
             updatedAt: now,
-            title: title
+            kind: kind,
+            title: title ?? (filename as NSString).deletingPathExtension,
+            links: target.map { [AttachmentLink(id: identifiers.next(), target: $0)] } ?? []
         )
         try await write { _ = try $0.attachFile(source: source, attachment: row, now: now) }
+    }
+
+    func updateDocument(_ id: EntityID, draft: DocumentDraft) async throws {
+        let date = try draft.date.optionalDate()
+        guard let kind = Vocabulary(draft.kind) else { throw FormError.emptyName }
+        let title = PropertyDraft.blank(draft.title)
+        let notes = PropertyDraft.blank(draft.notes)
+        let now = clock.now()
+        try await write { try $0.updateAttachmentDetails(id, title: title, kind: kind, date: date, notes: notes, now: now) }
+    }
+
+    func linkDocument(_ id: EntityID, to target: AttachmentLinkTarget) async throws {
+        let link = AttachmentLink(id: identifiers.next(), target: target)
+        let now = clock.now()
+        try await write { try $0.linkAttachment(id, link: link, now: now) }
+    }
+
+    func unlinkDocument(_ link: EntityID) async throws {
+        try await write { try $0.deleteAttachmentLink(link) }
+    }
+
+    func deleteDocument(_ id: EntityID) async throws {
+        try await write { try $0.deleteAttachment(id) }
+    }
+
+    func documentFile(_ attachment: Attachment, verifying: Bool = true) async throws -> DocumentFile {
+        let store = store
+        return try await Task.detached {
+            try DocumentFile(attachment: attachment, store: store, verifying: verifying)
+        }.value
     }
 
     func today() -> CivilDate? {

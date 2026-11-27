@@ -35,7 +35,11 @@ public enum BlobStore {
     }
 
     public static func ingest(recordDirectory: URL, source: URL, now: Instant) throws -> StoredBlob {
-        try ingest(recordDirectory: recordDirectory, now: now) { temporary in
+        guard source.isFileURL,
+              try source.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+            throw StoreError.corruptRecord("The attachment source is not a regular file.")
+        }
+        return try ingest(recordDirectory: recordDirectory, now: now) { temporary in
             try Data().write(to: temporary, options: .withoutOverwriting)
             let output = try FileHandle(forWritingTo: temporary)
             defer { output.closeFile() }
@@ -65,7 +69,7 @@ public enum BlobStore {
         return blob
     }
 
-    private static func digest(_ source: URL, consume: (Data) throws -> Void = { _ in }) throws -> StoredBlob {
+    static func digest(_ source: URL, consume: (Data) throws -> Void = { _ in }) throws -> StoredBlob {
         let input = try FileHandle(forReadingFrom: source)
         defer { input.closeFile() }
         var hash = SHA256()

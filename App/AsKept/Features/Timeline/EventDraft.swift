@@ -55,6 +55,24 @@ enum EventEntry {
         "modified", "refinished", "warranty_claim", "observation", "skipped", "other",
     ]
 
+    static func label(_ kind: Vocabulary) -> String {
+        switch kind.rawValue {
+        case "installed": String(localized: "Installed")
+        case "replaced": String(localized: "Replaced")
+        case "removed": String(localized: "Removed")
+        case "serviced": String(localized: "Serviced")
+        case "repaired": String(localized: "Repaired")
+        case "inspected": String(localized: "Inspected")
+        case "modified": String(localized: "Modified")
+        case "refinished": String(localized: "Refinished")
+        case "warranty_claim": String(localized: "Warranty claim")
+        case "observation": String(localized: "Observation")
+        case "skipped": String(localized: "Skipped")
+        case "other": String(localized: "Other")
+        default: kind.rawValue
+        }
+    }
+
     static func partialDate(_ draft: EventDraft) throws -> PartialDate {
         guard let year = Int(draft.year), (1...9999).contains(year) else { throw FormError.date }
         switch draft.precision {

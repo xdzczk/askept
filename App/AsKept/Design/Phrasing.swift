@@ -89,6 +89,8 @@ enum FormError: Error, Equatable {
     case date
     case cost
     case lead
+    case cameraPermission
+    case cameraUnavailable
     case attachmentFile
 
     var message: String {
@@ -109,6 +111,10 @@ enum FormError: Error, Equatable {
             "The cost is a whole number of minor units, such as cents."
         case .lead:
             "The lead has to be zero or more, and no longer than the early window."
+        case .cameraPermission:
+            "Allow camera access in Settings, or attach a photo from Photos or Files."
+        case .cameraUnavailable:
+            "The camera is unavailable. Attach a photo from Photos or Files."
         case .attachmentFile:
             "Choose a regular file to attach."
         }

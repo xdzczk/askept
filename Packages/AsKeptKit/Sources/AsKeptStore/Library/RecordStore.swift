@@ -347,6 +347,46 @@ public final class RecordStore: Sendable {
         }
     }
 
+    /// Changes descriptive fields without replacing bytes or relationships.
+    public func updateAttachmentDetails(
+        _ id: EntityID, title: String?, kind: Vocabulary, date: PartialDate?, notes: String?, now: Instant
+    ) throws {
+        try mutate { snapshot in
+            guard let index = snapshot.attachments.firstIndex(where: { $0.id == id }) else {
+                throw StoreError.notFound
+            }
+            snapshot.attachments[index].title = title
+            snapshot.attachments[index].kind = kind
+            snapshot.attachments[index].documentDate = date
+            snapshot.attachments[index].notes = notes
+            snapshot.attachments[index].updatedAt = now
+        }
+    }
+
+    /// Copies a current attachment to an app-owned preview file while the record is open.
+    public func copyAttachment(_ attachment: Attachment, to destination: URL, verifying: Bool = true) throws {
+        try withConnection { queue in
+            let exists = try queue.read {
+                try Bool.fetchOne(
+                    $0, sql: "SELECT EXISTS (SELECT 1 FROM attachment WHERE id = ? AND sha256 = ? AND byte_size = ?)",
+                    arguments: [attachment.id.rawValue, attachment.sha256, attachment.byteSize]
+                ) ?? false
+            }
+            guard exists else { throw StoreError.notFound }
+            let source = BlobStore.location(recordDirectory: directory, sha256: attachment.sha256)
+            guard try source.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                throw StoreError.notFound
+            }
+            try FileManager.default.copyItem(at: source, to: destination)
+            if verifying {
+                let blob = try BlobStore.digest(destination)
+                guard blob.sha256 == attachment.sha256, blob.byteSize == attachment.byteSize else {
+                    throw StoreError.corruptRecord("The attachment did not verify.")
+                }
+            }
+        }
+    }
+
     public func deleteAttachment(_ id: EntityID) throws {
         try mutate { snapshot in
             guard snapshot.attachments.contains(where: { $0.id == id }) else { throw StoreError.notFound }

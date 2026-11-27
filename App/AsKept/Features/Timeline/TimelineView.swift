@@ -6,7 +6,6 @@ struct TimelineView: View {
     @State private var kind = ""
     @State private var subject = SubjectChoice.property
     @State private var composing = false
-    @State private var editing: Event?
 
     var body: some View {
         Group {
@@ -65,17 +64,11 @@ struct TimelineView: View {
                                 .foregroundStyle(.secondary)
                         }
                         ForEach(month.entries, id: \.event.id) { entry in
-                            Button {
-                                editing = entry.event
+                            NavigationLink {
+                                EventDetail(property: property, id: entry.event.id)
                             } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(entry.event.title)
-                                    Text("\(entry.label) · \(entry.event.kind.rawValue)")
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                }
+                                EventRow(event: entry.event, property: property)
                             }
-                            .disabled(!property.canEdit)
                             .accessibilityIdentifier("timeline-\(entry.event.id.rawValue)")
                         }
                     }
@@ -86,13 +79,10 @@ struct TimelineView: View {
             EventForm(
                 property: property,
                 draft: EventDraft(currency: property.snapshot?.property.currencyCode ?? ""),
-                title: "Log an event"
-            ) { draft in
-                try await property.logEvent(draft)
-            }
-        }
-        .sheet(item: $editing) { event in
-            EventEditor(property: property, event: event)
+                title: "Log an event",
+                attachingAfterSave: true,
+                save: { try await property.logEvent($0) }
+            )
         }
     }
 }
@@ -101,7 +91,6 @@ struct HistorySection: View {
     let property: PropertyScreenModel
     var subject: SubjectRef
     @State private var composing = false
-    @State private var editing: Event?
 
     var body: some View {
         let years = property.timeline(subject: subject)
@@ -117,17 +106,11 @@ struct HistorySection: View {
                             .foregroundStyle(.secondary)
                     }
                     ForEach(month.entries, id: \.event.id) { entry in
-                        Button {
-                            editing = entry.event
+                        NavigationLink {
+                            EventDetail(property: property, id: entry.event.id)
                         } label: {
-                            VStack(alignment: .leading) {
-                                Text(entry.event.title)
-                                Text(entry.label)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
+                            EventRow(event: entry.event, property: property, showSubject: false)
                         }
-                        .disabled(!property.canEdit)
                     }
                 }
             }
@@ -139,18 +122,15 @@ struct HistorySection: View {
             EventForm(
                 property: property,
                 draft: EventDraft(subject: subject, currency: property.snapshot?.property.currencyCode ?? ""),
-                title: "Log an event"
-            ) { draft in
-                try await property.logEvent(draft)
-            }
-        }
-        .sheet(item: $editing) { event in
-            EventEditor(property: property, event: event)
+                title: "Log an event",
+                attachingAfterSave: true,
+                save: { try await property.logEvent($0) }
+            )
         }
     }
 }
 
-private struct EventEditor: View {
+struct EventEditor: View {
     let property: PropertyScreenModel
     var event: Event
 
@@ -162,6 +142,7 @@ private struct EventEditor: View {
             onDelete: { try await property.deleteEvent(event.id) }
         ) { draft in
             try await property.updateEvent(event.id, draft: draft)
+            return event.id
         }
     }
 }
@@ -171,14 +152,31 @@ struct EventForm: View {
     @State var draft: EventDraft
     var title: String
     var onDelete: (() async throws -> Void)?
-    var save: (EventDraft) async throws -> Void
+    var attachingAfterSave = false
+    var save: (EventDraft) async throws -> EntityID
     @Environment(\.dismiss) private var dismiss
     @State private var message: String?
     @State private var confirmingDeletion = false
+    @State private var savedEvent: EntityID?
     @State private var working = false
 
     var body: some View {
         NavigationStack {
+            if let savedEvent {
+                EventDetail(property: property, id: savedEvent)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                        }
+                    }
+            } else {
+                editor
+            }
+        }
+        .interactiveDismissDisabled(working)
+    }
+
+    private var editor: some View {
             Form {
                 Picker("Kind", selection: $draft.kind) {
                     ForEach(EventEntry.kinds, id: \.self) { Text($0).tag($0) }
@@ -220,6 +218,10 @@ struct EventForm: View {
                     .accessibilityIdentifier("eventCost")
                 TextField("Currency", text: $draft.currency)
                 TextField("Notes", text: $draft.notes, axis: .vertical)
+                if attachingAfterSave {
+                    Button("Save and attach document", systemImage: "paperclip") { commit(attach: true) }
+                        .accessibilityIdentifier("saveAndAttachEvent")
+                }
                 if onDelete != nil {
                     Button("Delete event…", role: .destructive) { confirmingDeletion = true }
                 }
@@ -244,36 +246,37 @@ struct EventForm: View {
             }
             .confirmationDialog("Delete this event from the record?", isPresented: $confirmingDeletion, titleVisibility: .visible) {
                 if let onDelete {
-                    Button("Delete Event", role: .destructive) { perform(onDelete) }
+                    Button("Delete Event", role: .destructive) { perform { try await onDelete() } }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("This removes the event from the property history on this device.")
             }
-        }
-        .interactiveDismissDisabled(working)
     }
 
-    private func commit() {
+    private func commit(attach: Bool = false) {
         do {
             _ = try EventEntry.partialDate(draft)
             _ = try EventEntry.cost(draft)
             _ = try required(draft.title)
             let submitted = draft
-            perform { try await save(submitted) }
+            perform(dismissAfter: !attach) {
+                let id = try await save(submitted)
+                if attach { savedEvent = id }
+            }
         } catch {
             message = Phrasing.message(for: error)
         }
     }
 
-    private func perform(_ operation: @escaping () async throws -> Void) {
+    private func perform(dismissAfter: Bool = true, _ operation: @escaping () async throws -> Void) {
         guard !working else { return }
         working = true
         Task {
             defer { working = false }
             do {
                 try await operation()
-                dismiss()
+                if dismissAfter { dismiss() }
             } catch {
                 message = Phrasing.message(for: error)
             }

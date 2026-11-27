@@ -81,6 +81,7 @@ struct ComponentDetail: View {
                 let names = property.systems.filter { component.systemIDs.contains($0.id) }.map(\.name)
                 Text(names.isEmpty ? "None" : names.joined(separator: ", "))
             }
+            RelatedDocuments(property: property, target: .component(component.id))
             HistorySection(property: property, subject: .component(component.id))
             Section("Specs") {
                 if component.specs.isEmpty {
@@ -110,6 +111,7 @@ struct ComponentDetail: View {
                 }
             }
         }
+        .modifier(DocumentDrop(property: property, target: .component(component.id)))
         .sheet(isPresented: $editing) {
             ComponentForm(property: property, draft: ComponentDraft.from(component), title: "Edit component") { draft in
                 Task {

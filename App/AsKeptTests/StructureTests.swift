@@ -4,6 +4,7 @@ import AsKeptFixtures
 import AsKeptStore
 @testable import AsKept
 import Foundation
+import CoreGraphics
 import Testing
 
 @MainActor
@@ -497,4 +498,73 @@ func reminderRefreshIsolatesEachProperty(secondMode: String) async throws {
     try await model.delete(id)
     #expect(center.pending == [staleReminder(another), id.rawValue + "/other-feature"])
     #expect(model.records.isEmpty && model.selectedID == nil)
+}
+
+@MainActor
+@Test func aSharedInvoiceUsesOwnedBytesAndSurvivesUnlinkingAndDeletion() async throws {
+    let workspace = try ArchiveWorkspace()
+    let url = workspace.url.appendingPathComponent("contractor.pdf")
+    var page = CGRect(x: 0, y: 0, width: 200, height: 300)
+    let writer = try #require(CGContext(url as CFURL, mediaBox: &page, nil))
+    writer.beginPDFPage(nil)
+    writer.fill(CGRect(x: 40, y: 40, width: 60, height: 90))
+    writer.endPDFPage()
+    writer.closePDF()
+    let original = try Data(contentsOf: url)
+
+    let environment = try makeEnvironment(root: try temporaryRoot("shared-invoice"))
+    let library = LibraryScreenModel(environment: environment)
+    let recordID = try await library.create(PropertyDraft(name: "House"))
+    let store = try environment.library.open(recordID)
+    let model = PropertyScreenModel(store: store, identifiers: environment.identifiers, clock: environment.clock)
+    await model.load()
+    defer { model.stop() }
+
+    let first = try await model.addComponent(ComponentDraft(name: "Boiler"))
+    let second = try await model.addComponent(ComponentDraft(name: "Radiator"))
+    let event = try await model.logEvent(EventDraft(kind: "serviced", title: "Annual service", precision: .year, year: "2023"))
+    try await model.attach(from: url, filename: "contractor.pdf", mediaType: "application/pdf", target: .event(event))
+    try FileManager.default.removeItem(at: url)
+
+    let attached = try #require(model.snapshot?.attachments.first)
+    try await model.linkDocument(attached.id, to: .component(first))
+    try await model.linkDocument(attached.id, to: .component(second))
+    var draft = DocumentDraft(attached)
+    draft.title = "Shared service invoice"
+    draft.kind = "invoice"
+    draft.date = PartialDateDraft(.month(year: 2023, month: 5))
+    draft.notes = "One invoice for both components."
+    try await model.updateDocument(attached.id, draft: draft)
+
+    let updated = try #require(try store.snapshot().attachments.first)
+    #expect(updated.filename == "contractor.pdf")
+    #expect(updated.sha256 == SHA256.hex(original))
+    #expect(updated.documentDate == .month(year: 2023, month: 5))
+    #expect(Set(updated.links.map(\.target)) == [.event(event), .component(first), .component(second)])
+
+    let preview = try await model.documentFile(updated)
+    #expect(preview.url != url)
+    #expect(preview.url.pathExtension == "pdf")
+    #expect(try Data(contentsOf: preview.url) == original)
+    #expect(CGPDFDocument(preview.url as CFURL)?.numberOfPages == 1)
+    let cache = workspace.url.appendingPathComponent("thumbnails", isDirectory: true)
+    let cacheFile = DocumentThumbnail.cacheFile(for: updated, in: cache)
+    #expect(try await DocumentThumbnail.load(updated, property: model, in: cache) != nil)
+    try FileManager.default.removeItem(at: cacheFile)
+    #expect(try await DocumentThumbnail.load(updated, property: model, in: cache) != nil)
+    #expect(FileManager.default.fileExists(atPath: cacheFile.path))
+
+    let link = try #require(updated.links.first { $0.target == .component(second) })
+    try await model.unlinkDocument(link.id)
+    let unlinked = try #require(try store.snapshot().attachments.first)
+    #expect(Set(unlinked.links.map(\.target)) == [.event(event), .component(first)])
+    try await model.deleteComponent(first, includingHistory: false)
+    let remaining = try #require(try store.snapshot().attachments.first)
+    #expect(remaining.links.map(\.target) == [.event(event)])
+    #expect(remaining.sha256 == updated.sha256)
+
+    let owned = BlobStore.location(recordDirectory: store.directory, sha256: updated.sha256)
+    try Data("damaged".utf8).write(to: owned)
+    #expect(try store.verify().damagedTitles == ["Shared service invoice"])
+    await #expect(throws: StoreError.self) { try await model.documentFile(remaining) }
 }
