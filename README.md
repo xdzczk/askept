@@ -5,9 +5,9 @@
 [![iOS 26](https://img.shields.io/badge/iOS-26-000000?logo=apple&logoColor=white)](https://developer.apple.com/ios/)
 [![macOS 26](https://img.shields.io/badge/macOS-26-000000?logo=apple&logoColor=white)](https://developer.apple.com/macos/)
 
-AsKept is a local record of a physical property. It keeps the house, its spaces and systems, the components in them, the work done on them, and the documents that belong with that history. The record is meant to stay readable for decades, including by tools other than AsKept.
+**AsKept is the living record of your home.** It keeps the house, its spaces and systems, the components in them, the work done on them, and the documents that belong with that history. The record is meant to stay readable for decades, including by tools other than AsKept.
 
-The record lives on the device where it was created. AsKept has no account and does not send the record anywhere. A copy carried to another device is a separate record: editing one does not change the other.
+The record lives on the device where it was created. AsKept has no account and does not send the record anywhere. A copy carried to another device is a separate record. Later edits stay on the device where you make them.
 
 ## Table of contents
 
@@ -43,25 +43,27 @@ On iPhone the sections are tabs. On Mac they are a sidebar.
 
 | Surface | What it holds |
 | --- | --- |
-| Now | What is due, overdue, or inside its early window, plus a reminder when a copy has not been made for 90 days |
-| Property | Spaces, systems, and the components installed in them |
-| Timeline | The work, in the order it is recorded, keeping a year that has no month |
-| Documents | Files stored by their SHA-256 |
-| Search | An FTS5 index of the open record |
+| Now | Due work, upcoming dates, expiring warranties, and a reminder to make a fresh copy |
+| Property | A house dossier with browsable spaces, systems, components, contractors, and warranties |
+| Timeline | Dated work and changes, including historical entries entered with only a year or month |
+| Documents | Invoices, photos, and manuals with previews and links to the property, objects, and events |
+| Search | Find a record by the names, serial numbers, model prefixes, notes, or filenames you remember |
 
-Settings holds reminders for this device, a sample property, and export and restore of a copy. An unencrypted copy says that anyone with the file can read it. An encrypted copy uses an age v1 passphrase. The passphrase is not stored, and a forgotten passphrase cannot be recovered.
+Attach with Files, Photos, the iPhone camera, Mac drag and drop, or paste. The record owns the attached bytes. One invoice can be linked in several places.
+
+Settings holds reminders for this device, verification, a sample property, and export and restore. Encrypted copies use an age v1 passphrase. A forgotten passphrase cannot be recovered.
 
 A copy with unfamiliar structure opens read-only and retains the original documents and blobs for re-export. A held record gives no maintenance guidance or reminders. When an updated reader understands the copy, it rebuilds the editable record on launch.
 
 ## Status
 
-The record can be created, maintained, searched, and copied. The exchange format is still a draft.
+The V1 workflows are implemented for local testing. The exchange format remains a draft.
 
-- **M7 Documents is partial.** Files can be attached and verified. Photos, camera, drag and drop, paste, metadata editing, linking an existing document from the UI, Quick Look, and thumbnails remain open.
-- **M8 Portable copies and M11 encrypted copies** have automated coverage for staged restore, held recovery, ZIP64, and interoperability. Physical-device checks, including iPhone-to-Mac restore and work-factor-18 memory pressure, are pending. See the [real-device validation checklist](docs/REAL_DEVICE_VALIDATION.md).
-- **M10 release hardening is open.** Two weeks of real use, a TestFlight build, and remaining accessibility and localisation work are required by the plan.
+- **M7 Documents** includes original file intake, shared links, editable metadata, Quick Look, and disposable thumbnails. Physical camera, file-provider, and preview checks remain on the release checklist.
+- **M8 and M11 copies** have automated coverage for staged restore, held recovery, ZIP64, and age interoperability. The physical iPhone-to-Mac restore and age memory-pressure checks are pending.
+- **M10 release hardening** has automated, hosted, and manual gates. The release still requires a signed TestFlight build and two weeks of real-house use without a data fix.
 
-The bundle identifier and the document type in `App/Config/Base.xcconfig` are provisional. They are not a domain chosen for the project. Replace them in `App/Config/Local.xcconfig` before a file leaves this machine.
+The bundle identifier and document type in `App/Config/Base.xcconfig` are provisional. The owner can set both in the git-ignored `App/Config/Local.xcconfig`. [V1 status and release setup](docs/V1_STATUS.md) · [Real-device checklist](docs/REAL_DEVICE_VALIDATION.md)
 
 ## Architecture
 
@@ -158,7 +160,7 @@ xcodebuild test \
 | --- | --- |
 | `macos` | Builds and tests the package, then tests again with `TZ=Pacific/Kiritimati` and a non-Gregorian locale. Runs the purity, network, and copy checks, validates `spec/examples/demo-townhouse.askept`, and checks an age round trip. |
 | `linux` | Package build and tests inside `swift:6.2`, with `TZ=Pacific/Kiritimati`, plus the guard scripts, archive validator, and age round trip. |
-| `app` | Builds the shared AsKept scheme and runs app unit tests and a first-launch smoke test for macOS and iOS Simulator. |
+| `app` | Builds the shared AsKept scheme and runs app unit and product integration tests for macOS and iOS Simulator. |
 
 The macOS package job checks both JSON Schemas against golden and Swift-written archives and checks that the independent validator rejects the corruption corpus.
 
@@ -166,6 +168,7 @@ The macOS package job checks both JSON Schemas against golden and Swift-written 
 
 | Document | Description |
 | --- | --- |
+| [docs/V1_STATUS.md](docs/V1_STATUS.md) | Milestone audit, performance bounds, and release gates. |
 | [docs/README.md](docs/README.md) | Index of the plan, decisions, schema, and specification. |
 | [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | The decisions the code follows. |
 | [spec/askept-format.md](spec/askept-format.md) | The `.askept` archive. Draft until version 1.0. |

@@ -1,6 +1,6 @@
 # AsKept — Implementation Plan
 
-Status: approved architecture with implementation updates. See the README for milestone progress.
+Status: approved architecture with implementation updates. See [V1 completion and validation](V1_STATUS.md) for the milestone audit and remaining release gates.
 Date: 14 November 2026.
 
 Repository at the time of writing: an Unlicense `LICENSE`, a one-line `README.md`, one commit on `main`, remote `github.com/xdzczk/askept`. Everything below is greenfield.

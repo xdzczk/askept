@@ -4,6 +4,10 @@ Run this checklist on a physical iPhone and Mac with a disposable property and i
 
 ## iPhone
 
+- [ ] Launch at the largest Dynamic Type setting and reach all three first-run actions. Create a property and navigate the property dossier, a component, Timeline, Now, and a document with VoiceOver. Confirm that each action is named and the focus order follows the visible grouping.
+- [ ] Add a HEIC from Photos and capture a photo from a component or event. Preview both after quitting and reopening. Deny camera permission and then use Photos or Files. Verify that the Photos copy retains its selected byte representation and that the camera file retains the capture output bytes.
+- [ ] Save an event with a year-only date and then attach a PDF. Link that PDF to two components. Unlink one component, delete the other disposable component, and confirm the event still opens the same PDF. Use Verify record, then corrupt the blob in a disposable debug record and confirm the report names the document.
+
 - [ ] Create and edit a local property. Add a maintenance rule and an attachment through the Files picker. Quit and reopen the app and check that the edits and original attachment persist.
 - [ ] Background and foreground the app while changing a due date or returning from the picker. Check that pending maintenance reminders reflect the current property.
 - [ ] Enable notifications and confirm a scheduled maintenance reminder arrives with the app in the background. Log one occurrence and skip another. Use a test build or debugger to confirm the corresponding pending requests are gone and unrelated requests remain.
@@ -11,10 +15,25 @@ Run this checklist on a physical iPhone and Mac with a disposable property and i
 - [ ] On the lowest-memory iPhone supported by the release, repeat encrypted export and import in ordinary use and under memory pressure. Record peak memory, completion time, any controlled error, and any jetsam report. After a failure, relaunch and verify the original record and any existing destination.
 - [ ] Attach and export a large multi-gigabyte file if capacity permits. Restore it and compare its SHA-256 with the original. Exercise both the Files import and export pickers, including cancellation.
 
+## Mac
+
+- [ ] Create a property, make child spaces and systems, and attach a component to multiple spaces and systems. Quit and relaunch. Repeat the relaunch and membership check on iPhone.
+- [ ] Drag a regular Finder file into Documents, then onto a disposable component. Paste a file and an image through the document paste action. Move the original files out of reach, then open the record-owned copies with Quick Look and check PDF and image thumbnails.
+- [ ] Navigate the sidebar with the keyboard. Use Command-F to find a model prefix, open the matching component, and backfill an event with year-only and month-only dates. Confirm that Save and Cancel are reachable with the keyboard and that neither date gains an invented day.
+- [ ] With VoiceOver, check property switching, menus, previews, editor errors, and the delete and restore confirmations with a disposable copy.
+
 ## iPhone to Mac and back
 
-- [ ] Export a plain `.askept` copy on iPhone and open it from Finder on Mac. Import, export again, and compare the logical snapshot and each blob hash. The newly generated export timestamp may differ.
+- [ ] Export a plain `.askept` copy on iPhone and open it from Finder on Mac. Import into an empty library and export again without editing. Compare the verified fingerprints below. Open the source and restored invoice and photo. Record the device models, OS builds, app commit, and both fingerprints.
 - [ ] Modify the Mac record and export it. Restore it on iPhone, check that the collision screen shows both copies, and exercise Cancel and the intended explicit Replace or Keep Both action. For Keep Both, verify both records and their linked history.
+
+Fingerprint the two plain archives from the repository root. The validator verifies every byte before emitting the record identifier, snapshot hash, and sorted blob hashes and sizes. Export timestamps are outside the comparison.
+
+```bash
+python3 spec/tools/validate_askept.py --fingerprint /path/to/iphone.askept > iphone.json
+python3 spec/tools/validate_askept.py --fingerprint /path/to/mac.askept > mac.json
+diff -u iphone.json mac.json
+```
 
 ## Encrypted interoperability
 
@@ -27,6 +46,12 @@ Run this checklist on a physical iPhone and Mac with a disposable property and i
 - [ ] If practical, reproduce low storage during plain export, encrypted export, decryption, and restore. Verify that a confirmed destination retains its original bytes if writing fails and that no incomplete copy appears.
 - [ ] Interrupt a large import before installation, then relaunch. Verify that the original record still opens and that stale staging is reclaimed on startup after its 24-hour grace period. For an interruption after replacement commits, verify that the complete replacement opens before and after cleanup.
 - [ ] Import the held forward-compatibility fixture and relaunch. Check that its documents remain available for export and that maintenance guidance and notifications stay silent. Test whole-record deletion on disposable held and newer-schema records, including cancellation of the confirmation.
+
+## Release gate
+
+- [ ] Confirm the owner’s final bundle and document identifiers, signing team, and App Store Connect app record. Use the shared Release scheme to sign and distribute an archive to TestFlight.
+- [ ] Enter the actual home, including its history and real documents, and use the signed build for two weeks without a data fix. Record which device held the working record, how early windows fit the work, and where shared invoices called for grouped jobs.
+- [ ] Review the TestFlight description against the local-library and manual copy wording in the app and README. Record the signed build number and the results of the checklist before closing the release gate.
 
 ## scrypt and temporary files
 

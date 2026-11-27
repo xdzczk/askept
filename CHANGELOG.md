@@ -11,11 +11,20 @@ The marketing version in the Xcode project is 0.1.0. This file starts with the r
 
 ### Added
 
+- Native document intake from Files, Photos, camera, drag and drop on Mac, and paste. Documents can link to multiple objects and events and open in Quick Look.
+- Editable warranties, contractor details and relationships, component replacement lineage, and a property dossier.
+- Verified snapshot and blob fingerprints in the independent archive validator.
+
 - A local property record: structure, history, maintenance, documents, search, and a portable `.askept` copy.
 - An optional age v1 passphrase wrapper for a copy. The passphrase is not stored.
 - Repository guides: README, documentation index, contributing guide, code of conduct, changelog, and issue and pull request templates.
 
 ### Changed
+
+- First launch introduces the home record before the local storage promise.
+- Timeline and event entry preserve date precision and present costs as human amounts. Maintenance editors preview dates before saving.
+- Search opens the matched item, and the v3 SQLite migration fills in the updated search index for existing records.
+- Settings separates local reminders, copy and restore, verification, and destructive deletion.
 
 - Archive and age payloads stream through files. Stored ZIP64 entries support large copies, with independent manifest, blob, and schema verification.
 - Passphrase copies use Swift Crypto with the standard age work factor (256 MiB main allocation) and a 257 MiB KDF limit.
