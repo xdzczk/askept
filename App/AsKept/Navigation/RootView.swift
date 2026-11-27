@@ -62,9 +62,9 @@ struct RootView: View {
                            logEvent: { loggingEvent = true })
             } else {
                 PhoneShell(environment: environment, library: library, property: property, showSettings: $showSettings)
+                    .id(Selection(id: library.selectedID, revision: library.selectionRevision))
             }
         }
-        .id(Selection(id: library.selectedID, revision: library.selectionRevision))
         .safeAreaInset(edge: .bottom) {
             if library.restoring && library.restoreStep == nil {
                 ProgressView("Opening the copy")

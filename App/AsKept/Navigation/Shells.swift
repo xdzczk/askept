@@ -73,7 +73,7 @@ struct SplitShell: View {
             NavigationStack {
                 detail
             }
-            .id(selected)
+            .id(DetailSelection(destination: selected, recordID: library.selectedID, revision: library.selectionRevision))
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Find in property", systemImage: "magnifyingglass") { selected = .search }
@@ -96,6 +96,12 @@ struct SplitShell: View {
                     .accessibilityIdentifier("settings")
             }
         }
+    }
+
+    private struct DetailSelection: Hashable {
+        let destination: SidebarDestination?
+        let recordID: EntityID?
+        let revision: Int
     }
 
     private var sidebar: some View {

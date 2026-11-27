@@ -117,6 +117,9 @@ final class SmokeTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["All clear"].exists)
         tap("retryUnavailableProperty", in: app)
         XCTAssertTrue(element("retryUnavailableProperty", in: app).waitForExistence(timeout: 6))
+        tap("propertySwitcher", in: app)
+        tapText("Brīvības nams", in: app)
+        XCTAssertTrue(element("retryUnavailableProperty", in: app).waitForNonExistence(timeout: 6))
     }
 
     private func launch(arguments: [String] = []) -> XCUIApplication {
