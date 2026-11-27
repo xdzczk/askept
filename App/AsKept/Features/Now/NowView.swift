@@ -43,6 +43,7 @@ struct NowView: View {
             }
         }
         .navigationTitle("Now")
+        .recordInlineTitle()
         #if os(iOS)
         .toolbar {
             if property?.canEdit == true {
@@ -74,7 +75,7 @@ struct NowView: View {
                     }
                 }
             }
-            items("Needs attention", summary.needsAttention, property: property)
+            items("Needs attention", summary.needsAttention, property: property, actionable: true)
             items("Coming up", summary.comingUp, property: property)
             if !summary.expiringWarranties.isEmpty {
                 Section("Expiring warranties") {
@@ -107,7 +108,7 @@ struct NowView: View {
     }
 
     private func identity(_ snapshot: RecordSnapshot, today: CivilDate?) -> some View {
-        RecordHeading(title: snapshot.property.name) {
+        RecordHeading(title: snapshot.property.name, compact: true) {
             if let today { Text(RecordDate.label(.day(today))) }
         }
         .accessibilityIdentifier("nowPropertyHeading")
@@ -115,19 +116,38 @@ struct NowView: View {
     }
 
     @ViewBuilder
-    private func items(_ title: LocalizedStringKey, _ rows: [NowItem], property: PropertyScreenModel) -> some View {
+    private func items(
+        _ title: LocalizedStringKey, _ rows: [NowItem], property: PropertyScreenModel, actionable: Bool = false
+    ) -> some View {
         if !rows.isEmpty {
             Section {
                 ForEach(rows, id: \.ruleID) { item in
-                    VStack(alignment: .leading, spacing: 8) {
+                    let tint = actionable || item.phase == .dueSoon ? BrandColor.warning : BrandColor.accent
+                    let icon = actionable ? "clock.badge.exclamationmark" : "calendar"
+                    let rule = property.snapshot?.maintenanceRules.first(where: { $0.id == item.ruleID })
+                    VStack(alignment: .leading, spacing: RecordSpacing.tight) {
                         NavigationLink {
                             RuleDetail(property: property, id: item.ruleID)
                         } label: {
-                            RecordRow(title: Text(item.title)) {
-                                Text(MaintenancePhrasing.status(item.phase, occurrence: item.occurrence))
+                            HStack(alignment: .top, spacing: RecordSpacing.label) {
+                                Image(systemName: icon)
+                                    .foregroundStyle(tint)
+                                    .accessibilityHidden(true)
+                                    .padding(.top, RecordSpacing.tight)
+                                RecordRow(title: Text(item.title)) {
+                                    Text(MaintenancePhrasing.status(item.phase, occurrence: item.occurrence))
+                                        .foregroundStyle(tint)
+                                    if let rule, rule.subject != .property {
+                                        Text(property.subjectTitle(rule.subject))
+                                            .font(.caption).foregroundStyle(BrandColor.tertiaryText)
+                                    }
+                                }
                             }
                         }
-                        MaintenanceActions(property: property, ruleID: item.ruleID)
+                        if actionable {
+                            MaintenanceActions(property: property, ruleID: item.ruleID, secondarySkip: true)
+                                .padding(.bottom, RecordSpacing.tight)
+                        }
                     }
                     .recordRowSurface()
                 }

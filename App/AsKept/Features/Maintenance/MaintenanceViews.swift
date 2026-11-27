@@ -171,6 +171,7 @@ struct RuleForm: View {
 struct MaintenanceActions: View {
     let property: PropertyScreenModel
     let ruleID: EntityID
+    var secondarySkip = false
     @State private var confirming = false
     @State private var pendingSkip: SkipPreview?
     @State private var logging = false
@@ -186,17 +187,18 @@ struct MaintenanceActions: View {
                 Button("Log work") { logging = true }
                     .accessibilityLabel("Log work for \(rule.title)")
                     .accessibilityIdentifier("log-\(ruleID.rawValue)")
+                    .buttonStyle(.bordered)
                 if let preview = property.skipPreview(ruleID: ruleID, on: today) {
-                    Button("Skip…") {
-                        pendingSkip = preview
-                        confirming = true
+                    if secondarySkip {
+                        skipButton(rule, preview: preview)
+                            .buttonStyle(.borderless)
+                    } else {
+                        skipButton(rule, preview: preview)
+                            .buttonStyle(.bordered)
                     }
-                    .accessibilityLabel("Skip occurrence for \(rule.title)")
-                    .accessibilityIdentifier("skip-\(ruleID.rawValue)")
                 }
             }
             .disabled(skipping)
-            .buttonStyle(.bordered)
             .confirmationDialog("Skip \(rule.title)?", isPresented: $confirming, titleVisibility: .visible) {
                 Button("Skip occurrence") {
                     if let pendingSkip { skip(pendingSkip) }
@@ -220,6 +222,15 @@ struct MaintenanceActions: View {
                 Button("OK", role: .cancel) {}
             } message: { Text(message ?? "") }
         }
+    }
+
+    private func skipButton(_ rule: MaintenanceRule, preview: SkipPreview) -> some View {
+        Button("Skip…") {
+            pendingSkip = preview
+            confirming = true
+        }
+        .accessibilityLabel("Skip occurrence for \(rule.title)")
+        .accessibilityIdentifier("skip-\(ruleID.rawValue)")
     }
 
     private func eventDraft(_ rule: MaintenanceRule) -> EventDraft {
