@@ -1,0 +1,33 @@
+{
+  "fill": {
+    "solid": "srgb:0.13333,0.14902,0.14118,1.00000"
+  },
+  "groups": [
+    {
+      "name": "Floor Plan",
+      "layers": [
+        {
+          "name": "Floor Plan",
+          "glass": false,
+          "image-name-specializations": [
+            {
+              "value": "FloorPlan.svg"
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}
