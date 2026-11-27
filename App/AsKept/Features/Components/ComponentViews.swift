@@ -107,11 +107,10 @@ struct ComponentDetail: View {
         let preview = property.componentDeletion(id)
         return List {
             RecordHeading(title: component.name) {
-                if let model = component.model { Text(model) }
+                Text(ComponentDisplay.kind(component.kind.rawValue))
             }
             .recordHeadingRow()
-            Section("Identity") {
-                LabeledContent("Kind", value: ComponentDisplay.kind(component.kind.rawValue))
+            Section {
                 LabeledContent("Status", value: ComponentDisplay.status(component.status))
                     .accessibilityIdentifier("componentIdentity")
                 if let manufacturer = component.manufacturer { LabeledContent("Manufacturer", value: manufacturer) }
@@ -131,14 +130,20 @@ struct ComponentDetail: View {
                     componentLink(predecessor, caption: "Replaces")
                 }
                 if let notes = component.notes { Text(notes) }
+            } header: {
+                RecordSectionHeading(title: Text("Identity"))
             }
+            .recordRowSurface()
             memberships(component)
             if !component.specs.isEmpty {
-                Section("Specifications") {
+                Section {
                     ForEach(component.specs, id: \.id) { spec in
                         LabeledContent(spec.label, value: spec.value)
                     }
+                } header: {
+                    RecordSectionHeading(title: Text("Specifications"))
                 }
+                .recordRowSurface()
             }
             if !property.isHeld, let latest = latestWork(snapshot) {
                 Section("Last recorded work") {
@@ -156,7 +161,10 @@ struct ComponentDetail: View {
                 Text("Move or delete the parts of this component before deleting it.").foregroundStyle(.secondary)
             }
         }
-        .recordList()
+        #if os(macOS)
+        .labeledContentStyle(SpecificationFieldStyle())
+        #endif
+        .recordList(maxWidth: 690)
         .disabled(working)
         #if os(iOS)
         .toolbarTitleDisplayMode(.inline)
@@ -401,3 +409,20 @@ struct ComponentForm: View {
         )
     }
 }
+
+#if os(macOS)
+private struct SpecificationFieldStyle: LabeledContentStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: RecordSpacing.label) {
+                configuration.label.frame(width: 148, alignment: .leading)
+                configuration.content
+            }
+            VStack(alignment: .leading, spacing: RecordSpacing.tight) {
+                configuration.label
+                configuration.content
+            }
+        }
+    }
+}
+#endif

@@ -41,32 +41,10 @@ struct SearchView: View {
     @State private var finishedQuery: String?
     @State private var failed = false
     @FocusState private var focused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         List {
-            Section {
-                HStack(spacing: RecordSpacing.row) {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(BrandColor.tertiaryText)
-                        .accessibilityHidden(true)
-                    TextField("Search this property", text: $request.query)
-                        #if os(iOS)
-                        .textFieldStyle(.plain)
-                        #endif
-                        .accessibilityIdentifier("searchField")
-                        .focused($focused)
-                        .submitLabel(.search)
-                        .onSubmit { request.submission += 1 }
-                    if !request.query.isEmpty {
-                        Button("Clear search", systemImage: "xmark.circle.fill") { request.query = "" }
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.borderless)
-                    }
-                }
-                .padding(RecordSpacing.row)
-                .background(BrandColor.secondaryBackground, in: RoundedRectangle(cornerRadius: RecordSpacing.thumbnailRadius))
-                .recordHeadingRow()
-            }
             if request.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 ContentUnavailableView(
                     "Find something in this property",
@@ -96,8 +74,8 @@ struct SearchView: View {
                                     destination.view(id: hit.id, library: library, property: property)
                                 } label: {
                                     RecordRow(title: Text(hit.title)) {
-                                        if hit.excerpt != hit.title && !hit.excerpt.isEmpty {
-                                            Text(hit.excerpt)
+                                        if let context = context(for: hit, destination: destination, property: property) {
+                                            Text(context).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                                         }
                                     }
                                 }
@@ -112,11 +90,66 @@ struct SearchView: View {
             }
         }
         .recordList()
+        .safeAreaInset(edge: .top, spacing: 0) { searchBar }
         .navigationTitle("Search")
+        .recordInlineTitle()
         .task(id: request) { await search(request) }
         #if os(macOS)
         .defaultFocus($focused, true)
         #endif
+    }
+
+    private var searchBar: some View {
+        HStack(spacing: RecordSpacing.row) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(BrandColor.tertiaryText)
+                .accessibilityHidden(true)
+            TextField("Search this property", text: $request.query)
+                .textFieldStyle(.plain)
+                .accessibilityIdentifier("searchField")
+                .focused($focused)
+                .submitLabel(.search)
+                .onSubmit {
+                    request.submission += 1
+                    #if os(iOS)
+                    focused = false
+                    #endif
+                }
+            if !request.query.isEmpty {
+                Button("Clear search", systemImage: "xmark.circle.fill") { request.query = "" }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+            }
+        }
+        .padding(.horizontal, RecordSpacing.label)
+        .padding(.vertical, RecordSpacing.row)
+        #if os(iOS)
+        .frame(minHeight: 44)
+        #endif
+        .background(BrandColor.secondaryBackground, in: RoundedRectangle(cornerRadius: RecordSpacing.thumbnailRadius))
+        .frame(maxWidth: 720)
+        .padding(.horizontal, RecordSpacing.section)
+        .padding(.vertical, RecordSpacing.row)
+        .frame(maxWidth: .infinity)
+        .background(BrandColor.background)
+    }
+
+    private func context(for hit: SearchHit, destination: SearchDestination, property: PropertyScreenModel) -> String? {
+        if destination == .component, let component = property.components.first(where: { $0.id == hit.id }) {
+            let identity = [component.manufacturer, component.model, component.serialNumber]
+                .compactMap { $0 }
+                .filter { !$0.isEmpty && $0 != hit.title }
+            let matching = identity.filter { field in
+                request.query.split(whereSeparator: \.isWhitespace).contains { field.localizedStandardContains(String($0)) }
+            }
+            if !matching.isEmpty {
+                let maker = identity.first.flatMap { $0 == component.manufacturer && !matching.contains($0) ? $0 : nil }
+                return ([maker].compactMap { $0 } + matching).joined(separator: " · ")
+            }
+        }
+        let prefix = "\(hit.title) "
+        let excerpt = hit.excerpt.hasPrefix(prefix) ? String(hit.excerpt.dropFirst(prefix.count)) : hit.excerpt
+        return excerpt == hit.title || excerpt.isEmpty ? nil : excerpt
     }
 
     private func search(_ submitted: Request) async {

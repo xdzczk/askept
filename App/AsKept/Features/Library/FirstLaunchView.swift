@@ -25,20 +25,21 @@ struct FirstLaunchView: View {
                             .foregroundStyle(BrandColor.secondaryText)
                     }
                     VStack(alignment: .leading, spacing: RecordSpacing.row) {
-                        Button("Create a property", systemImage: "plus") { creating = true }
+                        launchAction("Create a property", icon: "plus") { creating = true }
                             .accessibilityIdentifier("createProperty")
                             .buttonStyle(.borderedProminent)
                             .controlSize(.large)
                             .keyboardShortcut(.defaultAction)
-                        Button("Restore an .askept copy", systemImage: "arrow.down.doc", action: restoreCopy)
+                        launchAction("Restore an .askept copy", icon: "arrow.down.doc", action: restoreCopy)
                             .buttonStyle(.bordered)
                             .accessibilityIdentifier("restoreArchive")
-                        Button("Explore sample property", systemImage: "house") { explore() }
+                        launchAction("Explore sample property", icon: "house", action: explore)
                             .buttonStyle(.bordered)
                             .accessibilityIdentifier("exploreSample")
                         if loadingSample { ProgressView("Opening sample property") }
                     }
                     .controlSize(.large)
+                    .frame(maxWidth: 322, alignment: .leading)
                     .disabled(loadingSample)
                     Text("Your record stays on this device.")
                         .font(.subheadline)
@@ -55,6 +56,15 @@ struct FirstLaunchView: View {
         .alert("Could not open sample property", isPresented: $message.isPresent) {
             Button("OK", role: .cancel) {}
         } message: { Text(message ?? "") }
+    }
+
+    private func launchAction(_ title: LocalizedStringKey, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .multilineTextAlignment(.leading)
+                .padding(.vertical, RecordSpacing.tight)
+        }
     }
 
     private func explore() {
