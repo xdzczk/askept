@@ -21,7 +21,7 @@
 			</array>
 		</dict>
 	</array>
-	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<key>UISupportsDocumentBrowser</key>
 	<false/>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
