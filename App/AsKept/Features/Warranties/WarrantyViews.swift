@@ -136,7 +136,7 @@ struct WarrantyDetail: View {
             do {
                 try await property.deleteWarranty(id)
                 dismiss()
-            } catch { message = Phrasing.message(for: error) }
+            } catch { message = Phrasing.report(for: error) }
         }
     }
 }
@@ -188,7 +188,7 @@ private struct WarrantyForm: View {
             do {
                 try await save(draft)
                 dismiss()
-            } catch { message = Phrasing.message(for: error) }
+            } catch { message = Phrasing.report(for: error) }
         }
     }
 }

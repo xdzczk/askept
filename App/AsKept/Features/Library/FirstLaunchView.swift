@@ -72,7 +72,7 @@ struct FirstLaunchView: View {
         Task {
             defer { loadingSample = false }
             do { _ = try await library.loadSample() }
-            catch { message = Phrasing.message(for: error) }
+            catch { message = Phrasing.report(for: error) }
         }
     }
 }
@@ -146,7 +146,7 @@ struct PropertyForm: View {
             do {
                 try await save(draft)
                 dismiss()
-            } catch { message = Phrasing.message(for: error) }
+            } catch { message = Phrasing.report(for: error) }
         }
     }
 }

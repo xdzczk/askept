@@ -173,7 +173,7 @@ struct ContactDetail: View {
             do {
                 try await property.deleteContact(id)
                 dismiss()
-            } catch { message = Phrasing.message(for: error) }
+            } catch { message = Phrasing.report(for: error) }
         }
     }
 }
@@ -240,7 +240,7 @@ struct ContactForm: View {
             do {
                 try await save(draft)
                 dismiss()
-            } catch { message = Phrasing.message(for: error) }
+            } catch { message = Phrasing.report(for: error) }
         }
     }
 }

@@ -139,6 +139,11 @@ struct RuleForm: View {
             #endif
         }
         .interactiveDismissDisabled(working)
+        #if os(macOS)
+        // The schedule form is taller than the space under the title bar on a short window,
+        // and Save then sits below the window. The cap keeps the buttons on screen.
+        .frame(maxWidth: 520, maxHeight: 520)
+        #endif
     }
 
     private func preview(_ history: [Event]) -> some View {
@@ -163,7 +168,7 @@ struct RuleForm: View {
             do {
                 try await save(draft)
                 dismiss()
-            } catch { message = Phrasing.message(for: error) }
+            } catch { message = Phrasing.report(for: error) }
         }
     }
 }
@@ -247,7 +252,7 @@ struct MaintenanceActions: View {
         Task {
             defer { skipping = false }
             do { try await property.skip(ruleID: ruleID, today: preview.actionDate, expected: preview) }
-            catch { message = Phrasing.message(for: error) }
+            catch { message = Phrasing.report(for: error) }
         }
     }
 }
@@ -328,7 +333,7 @@ struct RuleDetail: View {
             do {
                 try await property.deleteRule(id)
                 dismiss()
-            } catch { message = Phrasing.message(for: error) }
+            } catch { message = Phrasing.report(for: error) }
         }
     }
 }

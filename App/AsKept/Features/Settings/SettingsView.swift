@@ -215,7 +215,7 @@ struct SettingsView: View {
             exportFile = file
             #endif
         } catch {
-            message = Phrasing.message(for: error, fallback: String(localized: "The copy could not be saved. Check the destination and available space."))
+            message = Phrasing.report(for: error, fallback: String(localized: "The copy could not be saved. Check the destination and available space."))
         }
     }
 
@@ -228,7 +228,7 @@ struct SettingsView: View {
             guard let store = try await library.openSelected() else { throw StoreError.notFound }
             verification = try await Task.detached { try store.verify() }.value
         } catch {
-            message = Phrasing.message(for: error, fallback: String(localized: "AsKept could not verify the open record."))
+            message = Phrasing.report(for: error, fallback: String(localized: "AsKept could not verify the open record."))
         }
     }
 
@@ -243,7 +243,7 @@ struct SettingsView: View {
             message = removed.isEmpty ? String(localized: "There was no unused file data to remove.")
                 : String(localized: "Unused file data was removed.")
         } catch {
-            message = Phrasing.message(for: error, fallback: String(localized: "AsKept could not remove unused file data."))
+            message = Phrasing.report(for: error, fallback: String(localized: "AsKept could not remove unused file data."))
         }
     }
 
@@ -252,7 +252,7 @@ struct SettingsView: View {
             do {
                 _ = try await library.loadSample()
                 dismiss()
-            } catch { message = Phrasing.message(for: error) }
+            } catch { message = Phrasing.report(for: error) }
         }
     }
 
@@ -265,7 +265,7 @@ struct SettingsView: View {
                 try await library.delete(record.id)
                 dismiss()
             } catch {
-                message = Phrasing.message(for: error, fallback: String(localized: "AsKept could not remove this property from the device."))
+                message = Phrasing.report(for: error, fallback: String(localized: "AsKept could not remove this property from the device."))
             }
         }
     }

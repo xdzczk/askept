@@ -331,7 +331,7 @@ enum SnapshotWriter {
     }
 }
 
-private func columns(_ subject: SubjectRef) -> (component: String?, system: String?, space: String?) {
+func columns(_ subject: SubjectRef) -> (component: String?, system: String?, space: String?) {
     switch subject {
     case .property:
         return (nil, nil, nil)
@@ -344,7 +344,7 @@ private func columns(_ subject: SubjectRef) -> (component: String?, system: Stri
     }
 }
 
-private func linkColumns(_ target: AttachmentLinkTarget) -> (component: String?, system: String?, space: String?, event: String?) {
+func linkColumns(_ target: AttachmentLinkTarget) -> (component: String?, system: String?, space: String?, event: String?) {
     switch target {
     case .component(let id):
         return (id.rawValue, nil, nil, nil)

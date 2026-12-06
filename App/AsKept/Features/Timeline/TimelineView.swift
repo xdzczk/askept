@@ -320,7 +320,7 @@ struct EventForm: View {
                 if attach { savedEvent = id }
             }
         } catch {
-            message = Phrasing.message(for: error)
+            message = Phrasing.report(for: error)
         }
     }
 
@@ -333,7 +333,7 @@ struct EventForm: View {
                 try await operation()
                 if dismissAfter { dismiss() }
             } catch {
-                message = Phrasing.message(for: error)
+                message = Phrasing.report(for: error)
             }
         }
     }

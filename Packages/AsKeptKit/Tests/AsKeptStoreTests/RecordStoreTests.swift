@@ -264,6 +264,41 @@ import Testing
     }
 }
 
+@Test func anEditWritesTheChangedRowsAndLeavesTheOthers() throws {
+    let opened = try openDemo(named: "row-diff")
+    let store = opened.store
+    let before = try store.snapshot()
+    let keptEvent = try #require(before.events.first)
+    func stamp(_ id: EntityID) throws -> String? {
+        try store.queue.read { database in
+            try String.fetchOne(database, sql: "SELECT updated_at FROM event WHERE id = ?", arguments: [id.rawValue])
+        }
+    }
+    let keptStamp = try stamp(keptEvent.id)
+    var component = try #require(before.components.first { $0.name == "Windows" })
+    component.notes = "Seals checked"
+    try store.updateComponent(component)
+    #expect(try stamp(keptEvent.id) == keptStamp)
+    let noted = try store.snapshot()
+    #expect(noted.components.first { $0.id == component.id }?.notes == "Seals checked")
+    #expect(noted.events == before.events)
+    #expect(try store.search("Seals").contains { $0.id == component.id })
+
+    let rooms = noted.spaces
+    var child = try #require(rooms.first)
+    let parent = try #require(rooms.dropFirst().first)
+    child.parentID = parent.id
+    try store.updateSpace(child)
+    #expect(try store.snapshot().spaces.first { $0.id == child.id }?.parentID == parent.id)
+
+    let survivor = try #require(before.events.dropFirst().first)
+    let survivorStamp = try stamp(survivor.id)
+    try store.deleteEvent(keptEvent.id)
+    #expect(try store.snapshot().events.contains { $0.id == keptEvent.id } == false)
+    #expect(try store.search(keptEvent.title).contains { $0.id == keptEvent.id } == false)
+    #expect(try stamp(survivor.id) == survivorStamp)
+}
+
 @Test func theStorePublishesASnapshotAfterAWrite() async throws {
     var ids = SequentialIDGenerator(start: 80)
     let library = try TestLibrary.make("observation")
@@ -314,11 +349,13 @@ private func exercise(_ name: String, on store: RecordStore) throws {
         component.notes = "Triple glazed"
         try store.updateComponent(component)
     case "retire":
+        let windows = try #require(snapshot.components.first { $0.name == "Windows" })
         try store.retireComponent(
-            try #require(snapshot.components.first { $0.name == "Windows" }).id,
+            windows.id,
             on: .day(CivilDate(year: 2026, month: 11, day: 1)!),
             eventID: ids.next(),
-            now: now
+            now: now,
+            title: "\(windows.name) retired"
         )
     case "replace":
         let windows = try #require(snapshot.components.first { $0.name == "Windows" })

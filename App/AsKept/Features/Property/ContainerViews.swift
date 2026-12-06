@@ -252,7 +252,7 @@ struct ContainerDetail: View {
                 case .system(let id): try await property.deleteSystem(id, includingHistory: history)
                 }
                 dismiss()
-            } catch { message = Phrasing.message(for: error) }
+            } catch { message = Phrasing.report(for: error) }
         }
     }
 }
@@ -337,7 +337,7 @@ private struct StructureForm: View {
                     else { try await property.saveSystem(draft) }
                 }
                 dismiss()
-            } catch { message = Phrasing.message(for: error) }
+            } catch { message = Phrasing.report(for: error) }
         }
     }
 }

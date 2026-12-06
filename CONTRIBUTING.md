@@ -4,6 +4,8 @@ Use Xcode with the iOS 26 and macOS 26 SDKs and a Swift 6.2 toolchain for `Packa
 
 `docs/IMPLEMENTATION_PLAN.md` is the source of decisions. A change that contradicts it should change the plan in the same work.
 
+SwiftLint and SwiftFormat configs are at the repository root. The macOS CI job runs `swiftlint lint --strict` and `swiftformat --lint`. Install both with Homebrew when changing Swift.
+
 The app deployment targets are iOS 26.0 and macOS 26.0. `Packages/AsKeptKit` declares macOS 15 and iOS 18. CI builds and tests the package on `macos-26` and in the `swift:6.2` container, and runs app builds, unit tests, and first-launch UI smoke tests on macOS and iOS Simulator.
 
 ```bash

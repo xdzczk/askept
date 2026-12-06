@@ -9,6 +9,14 @@ enum Phrasing {
 
     static let heldNotice = String(localized: "This record was written by a newer version of AsKept. It can be viewed and exported here, but not changed until this app is updated.")
 
+    /// Shown after a failed operation. Form validation stays quiet; everything else is logged by code only.
+    static func report(for error: Error, fallback: String = String(localized: "The record could not be saved.")) -> String {
+        if (error is FormError) == false {
+            Diagnostics.failure("record", error)
+        }
+        return message(for: error, fallback: fallback)
+    }
+
     static func message(for error: Error, fallback: String = String(localized: "The record could not be saved.")) -> String {
         if let form = error as? FormError {
             return form.message

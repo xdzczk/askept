@@ -21,7 +21,15 @@ V1 engineering and the approved Floor Plan branding and visual refinement are in
 
 ## Actions scheduling
 
-GitHub reported a payment or spending-limit failure for the [PR #1 merge workflow](https://github.com/xdzczk/askept/actions/runs/45898918302) and the [development baseline workflow](https://github.com/xdzczk/askept/actions/runs/45965609403) at `9bbef3bca7c12d67cdd3d61f05d953e3a3494626`. Both stopped before running any steps in the four jobs. The [PR #1 workflow](https://github.com/xdzczk/askept/actions/runs/45897145769) was green before the merge. The four jobs on the reviewed PR #2 and PR #3 heads also stopped before running steps. The existing workflow remains in place. Hosted verification is pending until runner availability is restored. [PR #2 run](https://github.com/xdzczk/askept/actions/runs/46001501478) · [PR #3 run](https://github.com/xdzczk/askept/actions/runs/46004060749)
+Runs on 26 and 27 November 2026 stopped before any step because of a GitHub Actions spending limit: the [PR #1 merge workflow](https://github.com/xdzczk/askept/actions/runs/45898918302), the [development baseline](https://github.com/xdzczk/askept/actions/runs/45965609403), and the first attempts on PR #2 and PR #3. The [PR #1 workflow](https://github.com/xdzczk/askept/actions/runs/45897145769) was green before the merge.
+
+Hosted runners did execute on 2 December 2026. On [PR #4](https://github.com/xdzczk/askept/actions/runs/46888263762) the macOS and Linux package jobs passed. The app jobs failed: every macOS UI test stopped at launch with "The library window did not appear", and one iOS UI test could not find the sample property in the toolbar picker. The [merge to main](https://github.com/xdzczk/askept/actions/runs/46014004359) shows the same macOS UI failure. Those runs used Xcode 26.6 on macOS 26, while the local record below used Xcode 27.2.
+
+On 6 December 2026 the [run for `a466e4c`](https://github.com/xdzczk/askept/actions/runs/47648738473) passed the Linux and macOS package jobs, including SwiftLint and SwiftFormat, and the iOS Simulator app job with 28 app tests and all 8 iPhone UI cases. The property switcher is now a menu with one identifier per property, which cleared the iOS failure. The macOS app job passed its 28 app tests and failed all 8 UI cases at the same launch check.
+
+The cause was the UI test's launch arguments. AppKit pairs each dashed argument with the one after it and opens a leftover argument as a file, and a launch that opens a file skips the default window. `--temporary-library` took `-remindersEnabled` as its value and left `NO` over, so the hosted app showed a menu bar and no window. Local runs showed a window because macOS restored one from saved state; a clean runner has none. The tests now pass defaults pairs before flags and launch the Mac app with saved state and unknown-argument opening turned off. The launch check reports the accessibility hierarchy when it fails, and the app jobs keep the test result bundle when tests fail.
+
+On the [run for `fa0ab1b`](https://github.com/xdzczk/askept/actions/runs/47654085874) the package jobs and the iOS Simulator app job passed, and 7 of the 8 macOS UI cases passed. The eighth clicked the Touch Bar copy of an alert's Cancel button, which the hosted Mac exposes. Lookups by title now search outside the Touch Bar. The [run for that change](https://github.com/xdzczk/askept/actions/runs/47655826762) stopped before any step because of the GitHub Actions billing limit, so its hosted result is pending. All 8 macOS cases pass locally on macOS 27 with Xcode 27.2, starting from clean window state. A green hosted run is still a release gate. Pull requests run the workflow once; pushes run it only on `main`.
 
 ## Local verification
 
@@ -89,9 +97,9 @@ The write benchmark adds 300 components and maintenance rules to a similar fixtu
 | Rebuild search | 303 | 422 | 1,267 | 1,267 |
 | Import snapshot | 447 | 691 | 4,567 | 4,635 |
 
-The candidate's SQLite main file grew by 496 KiB on the rule update and stayed the same size on the other measured operations. The candidate command reported a peak resident set of about 339 MiB for the run that included rebuilding the test product. This is a whole-command measurement. The benchmark allows eight seconds per operation and caps WAL at 512 KiB for the six targeted writes.
+The candidate's SQLite main file grew by 496 KiB on the rule update and stayed the same size on the other measured operations. The candidate command reported a peak resident set of about 339 MiB for the run that included rebuilding the test product. This is a whole-command measurement. That table is from before ordinary edits wrote only the changed rows, which is why a component update, a rule update, and an event deletion still produced about 4 MiB of WAL.
 
-Event addition, edits, Log, Skip, attachment intake, and linking use targeted SQL and refresh affected FTS rows in the same transaction. They still validate the complete logical snapshot. Full snapshot transactions remain for edits that can change several kinds of relationships, for import, and for reconstruction.
+Every ordinary edit still validates the complete logical snapshot, then writes the rows and search entries that differ. Import and first installation still replace the database. The write benchmark now treats component updates, rule updates, and event deletion as incremental, and caps WAL at 512 KiB for those operations together with event addition, edits, Log, Skip, attachment intake, and linking. A later Debug run of the same benchmark stayed inside that cap: a component update wrote 49,472 bytes of WAL, a rule update 24,752 bytes, and an event deletion 70,072 bytes. Import still rewrote the database, about 4.6 MiB of WAL. Those incremental writes took about 0.21–0.26 seconds in that Debug run.
 
 ### Final correction measurements
 
@@ -108,7 +116,7 @@ The same Mac and fixture were used to measure the reviewed Store and the correct
 | Verify and restore the copy | | 1.965 | 0.790 |
 | Cold open and read the restored copy | | 0.435 | 0.105 |
 
-Each measured write generated the same WAL bytes as the reviewed Store. The six incremental writes generated 45,352–70,072 bytes each. Same-Store snapshot import now compares with the stored snapshot to preserve the revision and date on a no-op. The existing bounds remain in force. Physical iPhone performance remains a device check.
+These figures are from before ordinary edits wrote only the changed rows. Each measured write generated the same WAL bytes as the reviewed Store. The six incremental writes generated 45,352–70,072 bytes each. Same-Store snapshot import now compares with the stored snapshot to preserve the revision and date on a no-op. The current write benchmark caps WAL at 512 KiB for every ordinary edit, including component updates, rule updates, and event deletion. Physical iPhone performance remains a device check.
 
 ## Dependency and platform audit
 
@@ -132,7 +140,7 @@ The package remains in Swift 6 language mode and builds without Apple frameworks
 
 ## Remaining release gates
 
-- Hosted CI verification after runner availability is restored.
+- A green hosted CI run of the current revision. On 6 December 2026 every job passed except one macOS UI case, and the run of its fix is pending, as described in Actions scheduling.
 - Permanent owner-approved bundle and document identifiers, Apple Developer signing, App Store Connect configuration, and TestFlight distribution.
 - Physical iPhone and Mac validation, manual VoiceOver checks, real notification delivery, large-file and low-storage behavior, and scrypt memory-pressure testing.
 - Two weeks of real-property use with verified independent copies. Keep the exchange specification in draft until the V1 gates are met.

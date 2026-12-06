@@ -30,6 +30,19 @@ enum SearchIndex {
         try add(database, "attachment", attachment.id, [attachment.title, attachment.filename, attachment.notes])
     }
 
+    static func replace(_ database: Database, _ kind: String, _ id: EntityID, _ parts: [String?]) throws {
+        try remove(database, kind, id)
+        try add(database, kind, id, parts)
+    }
+
+    static func remove(_ database: Database, _ kind: String, _ id: EntityID) throws {
+        guard try database.tableExists("search_index") else { return }
+        try database.execute(
+            sql: "DELETE FROM search_index WHERE kind = ? AND entity_id = ?",
+            arguments: [kind, id.rawValue]
+        )
+    }
+
     static func rebuild(_ database: Database, from snapshot: RecordSnapshot) throws {
         guard try database.tableExists("search_index") else { return }
         try database.execute(sql: "DELETE FROM search_index")

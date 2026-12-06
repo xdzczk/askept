@@ -1,0 +1,9 @@
+# Disabled rules disagree with the sources as they stand.
+# `swiftformat --lint` enforces every rule that is still enabled.
+# Turn a rule back on only in a change that formats the sources for it.
+--swiftversion 6.2
+--indent 4
+--maxwidth 240
+--wrapcollections preserve
+--wraparguments preserve
+--disable wrap,redundantSelf,trailingCommas,unusedArguments,blankLinesAtStartOfScope,blankLinesAtEndOfScope,consecutiveBlankLines,blankLinesAroundMark,linebreakAtEndOfFile,todos,docComments,indent,wrapIfStatementBodies,hoistTry,hoistPatternLet,swiftTestingTestCaseNames,spaceAroundOperators,wrapFunctionBodies,wrapLoopBodies,wrapPropertyBodies,numberFormatting,wrapMultilineStatementBraces,redundantReturn,blankLinesBetweenScopes,repeatedGuard,conditionalAssignment,elseOnSameLine,wrapIfExpressionBodies,noForceUnwrapInTests,andOperator,extensionAccessControl,wrapArguments,sortImports,preferKeyPath,opaqueGenericParameters,redundantSwiftUIGroup,blankLineAfterImports,redundantType,redundantParens,contentBuilder,typeSugar,spaceInsideParens,redundantFileprivate,genericExtensions

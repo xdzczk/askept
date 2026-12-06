@@ -75,6 +75,7 @@ final class Boot {
         do {
             environment = try AppEnvironment.live()
         } catch {
+            Diagnostics.failure("open library", error)
             message = String(localized: "AsKept could not open its library on this device.")
         }
     }
