@@ -317,6 +317,13 @@ final class SmokeTests: XCTestCase {
     private func enter(_ text: String, in field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         tapElement(field, file: file, line: line)
         field.typeText(text)
+        if field.value as? String != text {
+            // A keyboard interruption can drop the end of the string. Replace what landed.
+            if let existing = field.value as? String, !existing.isEmpty {
+                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count))
+            }
+            field.typeText(text)
+        }
         XCTAssertEqual(field.value as? String, text, file: file, line: line)
     }
 
