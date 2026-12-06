@@ -261,7 +261,14 @@ final class SmokeTests: XCTestCase {
     private func launch(arguments: [String] = []) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["--temporary-library", "-remindersEnabled", "NO"] + arguments
+        // AppKit pairs each dashed argument with the one after it and opens any argument left over as a file,
+        // and a launch that opens a file skips the library window. Defaults pairs go first and flags last.
+        var launchArguments = ["-remindersEnabled", "NO"] + arguments + ["--temporary-library"]
+        #if os(macOS)
+        // Every launch starts from the default window, whatever windows an earlier run left in saved state.
+        launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-NSTreatUnknownArgumentsAsOpen", "NO"] + launchArguments
+        #endif
+        app.launchArguments = launchArguments
         app.launch()
         #if os(macOS)
         runningApp = app
