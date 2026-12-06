@@ -68,7 +68,7 @@ The V1 candidate combines the completed engineering workflows with the approved 
 
 - **M7 Documents** includes original file intake, shared links, editable metadata, Quick Look, and disposable thumbnails. Physical camera, file-provider, and preview checks remain on the release checklist.
 - **M8 and M11 copies** have automated coverage for staged restore, held recovery, ZIP64, and age interoperability. The physical iPhone-to-Mac restore and age memory-pressure checks are pending.
-- **M10 release hardening** includes realistic Store write benchmarks and regression tests for unavailable properties and stale restore attempts. Hosted CI and the physical-device checklist remain separate from local test results. Release requires a signed TestFlight build and two weeks of real-house use without a data fix.
+- **M10 release hardening** includes realistic Store write benchmarks and regression tests for unavailable properties and stale restore attempts. Hosted CI passed on 6 December 2026. Release still requires the physical-device checklist, a signed TestFlight build, and two weeks of real-house use without a data fix.
 
 The bundle identifier and document type in `App/Config/Base.xcconfig` are provisional. The owner can set both in the git-ignored `App/Config/Local.xcconfig`. [V1 status and release setup](docs/V1_STATUS.md) · [Real-device checklist](docs/REAL_DEVICE_VALIDATION.md)
 
@@ -161,7 +161,7 @@ xcodebuild test \
 
 ## CI
 
-The CI workflow runs on GitHub-hosted runners for pull requests and for pushes to `main`. On 6 December 2026 the package jobs and the iOS Simulator app job passed, and 7 of the 8 macOS UI cases passed on the hosted macOS 26 runner. The fix for the eighth passes locally, and its hosted run is pending. [CI workflow](.github/workflows/ci.yml) · [V1 validation status](docs/V1_STATUS.md#actions-scheduling)
+The CI workflow runs on GitHub-hosted runners for pull requests and for pushes to `main`. On 6 December 2026 every job passed on the [merge to main](https://github.com/xdzczk/askept/actions/runs/47685421087), including the Mac and iOS Simulator UI tests. [CI workflow](.github/workflows/ci.yml) · [V1 validation status](docs/V1_STATUS.md#actions-scheduling)
 
 | Job | What it does |
 | --- | --- |

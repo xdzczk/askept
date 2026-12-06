@@ -34,7 +34,7 @@ The marketing version in the Xcode project is 0.1.0. This file starts with the r
 - Ordinary edits write the affected rows and search entries after normal validation. Archive import continues to write a complete verified snapshot.
 - Failure reports in the system log use an operation name and an error code. Record contents stay out of the log.
 - SwiftLint and SwiftFormat configuration match the repository, and the macOS CI job runs both.
-- Hosted CI runs once per pull request. Pushes run only on `main`. The app jobs keep the test result bundle when tests fail.
+- Hosted CI runs once per pull request. Pushes run only on `main`. The app jobs keep the test result bundle when tests fail. On 6 December 2026 every job passed, including the Mac and iOS Simulator UI tests.
 
 ### Fixed
 
