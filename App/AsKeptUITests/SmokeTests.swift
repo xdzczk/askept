@@ -29,7 +29,11 @@ final class SmokeTests: XCTestCase {
     #endif
 
     func testCreatePropertyComponentEventAndRule() {
+        #if os(macOS)
+        let app = launch(arguments: ["--test-short-window"])
+        #else
         let app = launch()
+        #endif
         tap("createProperty", in: app)
         enter("Oak House", in: app.textFields["propertyName"])
         XCTAssertTrue(element("saveProperty", in: app).isEnabled)

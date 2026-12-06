@@ -139,6 +139,11 @@ struct RuleForm: View {
             #endif
         }
         .interactiveDismissDisabled(working)
+        #if os(macOS)
+        // The schedule form is taller than the space under the title bar on a short window,
+        // and Save then sits below the window. The cap keeps the buttons on screen.
+        .frame(maxWidth: 520, maxHeight: 520)
+        #endif
     }
 
     private func preview(_ history: [Event]) -> some View {
