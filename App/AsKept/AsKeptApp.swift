@@ -50,8 +50,8 @@ private struct LibraryWindow: View {
 }
 
 #if os(macOS)
-/// Publishes the window id UI tests look for. SwiftUI on macOS 26 does not derive
-/// `library-AppWindow-` from the scene id; macOS 27 does. Setting it here covers both.
+/// Gives the library window the `library-AppWindow-` identifier UI tests look for
+/// when SwiftUI has not already supplied one.
 private struct LibraryWindowIdentity: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { WindowIdentityView() }
     func updateNSView(_ nsView: NSView, context: Context) {

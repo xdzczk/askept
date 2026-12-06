@@ -132,4 +132,12 @@ jobs:
           xcodebuild -project App/AsKept.xcodeproj -scheme AsKept
           -destination "$ASKEPT_DESTINATION" -derivedDataPath "$RUNNER_TEMP/askept-app"
           -disableAutomaticPackageResolution -parallel-testing-enabled NO
+          -resultBundlePath "$RUNNER_TEMP/askept-tests.xcresult"
           -only-testing:AsKeptTests -only-testing:AsKeptUITests test
+      - name: Keep the test result bundle when tests fail
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-${{ matrix.platform }}
+          path: ${{ runner.temp }}/askept-tests.xcresult
+          retention-days: 7

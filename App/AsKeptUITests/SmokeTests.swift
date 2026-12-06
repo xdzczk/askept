@@ -266,7 +266,10 @@ final class SmokeTests: XCTestCase {
         #if os(macOS)
         runningApp = app
         foreground(app)
-        XCTAssertTrue(libraryWindow(in: app).waitForExistence(timeout: 10), "The library window did not appear")
+        if !libraryWindow(in: app).waitForExistence(timeout: 10) {
+            // The hosted log is the only record of what the runner exposed, so the failure carries it.
+            XCTFail("The library window did not appear. Accessibility hierarchy:\n\(app.debugDescription)")
+        }
         #endif
         return app
     }
@@ -278,7 +281,7 @@ final class SmokeTests: XCTestCase {
     }
 
     private func libraryWindows(in app: XCUIApplication) -> XCUIElementQuery {
-        // The app assigns `library-AppWindow-` because macOS 26 does not derive it from the scene id.
+        // The app assigns `library-AppWindow-` when SwiftUI has not supplied it.
         // An inactive library window can also be exposed as a dialog rather than a window.
         app.children(matching: .any).matching(NSPredicate(
             format: "identifier BEGINSWITH %@ OR (title == %@ AND (elementType == %d OR elementType == %d))",
