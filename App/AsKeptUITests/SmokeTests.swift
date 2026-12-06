@@ -29,7 +29,11 @@ final class SmokeTests: XCTestCase {
     #endif
 
     func testCreatePropertyComponentEventAndRule() {
+        #if os(macOS)
+        let app = launch(arguments: ["--test-short-window"])
+        #else
         let app = launch()
+        #endif
         tap("createProperty", in: app)
         enter("Oak House", in: app.textFields["propertyName"])
         XCTAssertTrue(element("saveProperty", in: app).isEnabled)
@@ -261,12 +265,22 @@ final class SmokeTests: XCTestCase {
     private func launch(arguments: [String] = []) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["--temporary-library", "-remindersEnabled", "NO"] + arguments
+        // AppKit pairs each dashed argument with the one after it and opens any argument left over as a file,
+        // and a launch that opens a file skips the library window. Defaults pairs go first and flags last.
+        var launchArguments = ["-remindersEnabled", "NO"] + arguments + ["--temporary-library"]
+        #if os(macOS)
+        // Every launch starts from the default window, whatever windows an earlier run left in saved state.
+        launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-NSTreatUnknownArgumentsAsOpen", "NO"] + launchArguments
+        #endif
+        app.launchArguments = launchArguments
         app.launch()
         #if os(macOS)
         runningApp = app
         foreground(app)
-        XCTAssertTrue(libraryWindow(in: app).waitForExistence(timeout: 10), "The library window did not appear")
+        if !libraryWindow(in: app).waitForExistence(timeout: 10) {
+            // The hosted log is the only record of what the runner exposed, so the failure carries it.
+            XCTFail("The library window did not appear. Accessibility hierarchy:\n\(app.debugDescription)")
+        }
         #endif
         return app
     }
@@ -278,7 +292,7 @@ final class SmokeTests: XCTestCase {
     }
 
     private func libraryWindows(in app: XCUIApplication) -> XCUIElementQuery {
-        // The app assigns `library-AppWindow-` because macOS 26 does not derive it from the scene id.
+        // The app assigns `library-AppWindow-` when SwiftUI has not supplied it.
         // An inactive library window can also be exposed as a dialog rather than a window.
         app.children(matching: .any).matching(NSPredicate(
             format: "identifier BEGINSWITH %@ OR (title == %@ AND (elementType == %d OR elementType == %d))",
@@ -303,6 +317,13 @@ final class SmokeTests: XCTestCase {
     private func enter(_ text: String, in field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         tapElement(field, file: file, line: line)
         field.typeText(text)
+        if field.value as? String != text {
+            // A keyboard interruption can drop the end of the string. Replace what landed.
+            if let existing = field.value as? String, !existing.isEmpty {
+                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count))
+            }
+            field.typeText(text)
+        }
         XCTAssertEqual(field.value as? String, text, file: file, line: line)
     }
 
@@ -340,8 +361,8 @@ final class SmokeTests: XCTestCase {
 
     private func tapText(_ title: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let menuItem = app.menuItems[title].firstMatch
-        let button = app.buttons[title].firstMatch
-        let text = app.staticTexts[title].firstMatch
+        let button = control(.button, titled: title, in: app)
+        let text = control(.staticText, titled: title, in: app)
         let deadline = Date().addingTimeInterval(8)
         while Date() < deadline {
             if ready(menuItem) {
@@ -359,6 +380,18 @@ final class SmokeTests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         }
         tapElement(button.exists ? button : text, file: file, line: line)
+    }
+
+    private func control(_ type: XCUIElement.ElementType, titled title: String, in app: XCUIApplication) -> XCUIElement {
+        #if os(macOS)
+        // A Mac with a Touch Bar repeats alert buttons there, and those copies cannot be clicked.
+        let outsideTouchBar = app.children(matching: .any).matching(NSPredicate(
+            format: "elementType != %d", XCUIElement.ElementType.touchBar.rawValue
+        ))
+        return outsideTouchBar.descendants(matching: type)[title].firstMatch
+        #else
+        return app.descendants(matching: type)[title].firstMatch
+        #endif
     }
 
     private func ready(_ item: XCUIElement) -> Bool {

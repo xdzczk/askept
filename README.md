@@ -161,13 +161,13 @@ xcodebuild test \
 
 ## CI
 
-The CI workflow runs on GitHub-hosted runners for pull requests and for pushes to `main`. Package jobs were green on 2 December 2026. The app UI tests on that run failed under Xcode 26.6; the library window and property switcher now expose the identifiers those tests use. [CI workflow](.github/workflows/ci.yml) · [V1 validation status](docs/V1_STATUS.md#actions-scheduling)
+The CI workflow runs on GitHub-hosted runners for pull requests and for pushes to `main`. On 6 December 2026 the package jobs and the iOS Simulator app job passed, and 7 of the 8 macOS UI cases passed on the hosted macOS 26 runner. The fix for the eighth passes locally, and its hosted run is pending. [CI workflow](.github/workflows/ci.yml) · [V1 validation status](docs/V1_STATUS.md#actions-scheduling)
 
 | Job | What it does |
 | --- | --- |
 | `macos` | Builds and tests the package, then tests again with `TZ=Pacific/Kiritimati` and a non-Gregorian locale. Runs SwiftLint, SwiftFormat, the purity, network, and copy checks, validates `spec/examples/demo-townhouse.askept`, and checks an age round trip. |
 | `linux` | Package build and tests inside `swift:6.2`, with `TZ=Pacific/Kiritimati`, plus the guard scripts, archive validator, and age round trip. |
-| `app` | Builds the shared AsKept scheme and runs app unit and product integration tests for macOS and iOS Simulator. |
+| `app` | Builds the shared AsKept scheme and runs app unit and product integration tests for macOS and iOS Simulator. Keeps the test result bundle when tests fail. |
 
 The macOS package job checks both JSON Schemas against golden and Swift-written archives and checks that the independent validator rejects the corruption corpus.
 

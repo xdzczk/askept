@@ -34,13 +34,15 @@ The marketing version in the Xcode project is 0.1.0. This file starts with the r
 - Ordinary edits write the affected rows and search entries after normal validation. Archive import continues to write a complete verified snapshot.
 - Failure reports in the system log use an operation name and an error code. Record contents stay out of the log.
 - SwiftLint and SwiftFormat configuration match the repository, and the macOS CI job runs both.
-- Hosted CI runs once per pull request. Pushes run only on `main`.
+- Hosted CI runs once per pull request. Pushes run only on `main`. The app jobs keep the test result bundle when tests fail.
 
 ### Fixed
 
 - Names in the property dossier sort in the reader's locale, so "Room 2" stays before "Room 10" and "Ā" is not filed after "Z".
 - Retiring a component stores the event title supplied by the app instead of a fixed English sentence.
-- The macOS library window publishes a stable accessibility identifier, and the property switcher is a menu whose options stay available to UI tests on iOS 26.
+- The property switcher is a menu, so its options stay reachable through accessibility on iOS 26.
+- Mac UI tests launch with defaults pairs before flags and from clean window state, so the library window opens on a machine with no saved windows. Taps by title stay out of the Touch Bar.
+- The maintenance rule sheet stays within a short Mac window, so Save remains on screen. UI tests type a field again when a keyboard interruption cuts the first entry short.
 - Restore now asks before replacing a record and publishes a verified replacement atomically. A failed import preserves the existing record.
 - Held records stay read-only, stop maintenance reminders immediately, and rebuild on launch when the reader understands the retained document.
 - Skip previews use the actual action date and match the saved schedule outcome.

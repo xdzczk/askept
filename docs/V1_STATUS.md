@@ -23,7 +23,13 @@ V1 engineering and the approved Floor Plan branding and visual refinement are in
 
 Runs on 26 and 27 November 2026 stopped before any step because of a GitHub Actions spending limit: the [PR #1 merge workflow](https://github.com/xdzczk/askept/actions/runs/45898918302), the [development baseline](https://github.com/xdzczk/askept/actions/runs/45965609403), and the first attempts on PR #2 and PR #3. The [PR #1 workflow](https://github.com/xdzczk/askept/actions/runs/45897145769) was green before the merge.
 
-Hosted runners did execute on 2 December 2026. On [PR #4](https://github.com/xdzczk/askept/actions/runs/46888263762) the macOS and Linux package jobs passed. The app jobs failed: every macOS UI test stopped because the library window had no `library-AppWindow-` identifier under Xcode 26.6, and one iOS UI test could not find the sample property in the toolbar picker. The [merge to main](https://github.com/xdzczk/askept/actions/runs/46014004359) shows the same macOS UI failure. Those runs used Xcode 26.6 on macOS 26, while the local record below used Xcode 27.2. The app now assigns the window identifier itself, and the property switcher is a menu with one identifier per property. A green hosted run of that revision is still a release gate. Pull requests run the workflow once; pushes run it only on `main`.
+Hosted runners did execute on 2 December 2026. On [PR #4](https://github.com/xdzczk/askept/actions/runs/46888263762) the macOS and Linux package jobs passed. The app jobs failed: every macOS UI test stopped at launch with "The library window did not appear", and one iOS UI test could not find the sample property in the toolbar picker. The [merge to main](https://github.com/xdzczk/askept/actions/runs/46014004359) shows the same macOS UI failure. Those runs used Xcode 26.6 on macOS 26, while the local record below used Xcode 27.2.
+
+On 6 December 2026 the [run for `a466e4c`](https://github.com/xdzczk/askept/actions/runs/47648738473) passed the Linux and macOS package jobs, including SwiftLint and SwiftFormat, and the iOS Simulator app job with 28 app tests and all 8 iPhone UI cases. The property switcher is now a menu with one identifier per property, which cleared the iOS failure. The macOS app job passed its 28 app tests and failed all 8 UI cases at the same launch check.
+
+The cause was the UI test's launch arguments. AppKit pairs each dashed argument with the one after it and opens a leftover argument as a file, and a launch that opens a file skips the default window. `--temporary-library` took `-remindersEnabled` as its value and left `NO` over, so the hosted app showed a menu bar and no window. Local runs showed a window because macOS restored one from saved state; a clean runner has none. The tests now pass defaults pairs before flags and launch the Mac app with saved state and unknown-argument opening turned off. The launch check reports the accessibility hierarchy when it fails, and the app jobs keep the test result bundle when tests fail.
+
+On the [run for `fa0ab1b`](https://github.com/xdzczk/askept/actions/runs/47654085874) the package jobs and the iOS Simulator app job passed, and 7 of the 8 macOS UI cases passed. The eighth clicked the Touch Bar copy of an alert's Cancel button, which the hosted Mac exposes. Lookups by title now search outside the Touch Bar. The [run for that change](https://github.com/xdzczk/askept/actions/runs/47655826762) stopped before any step because of the GitHub Actions billing limit, so its hosted result is pending. All 8 macOS cases pass locally on macOS 27 with Xcode 27.2, starting from clean window state. A green hosted run is still a release gate. Pull requests run the workflow once; pushes run it only on `main`.
 
 ## Local verification
 
@@ -134,7 +140,7 @@ The package remains in Swift 6 language mode and builds without Apple frameworks
 
 ## Remaining release gates
 
-- A green hosted CI run of the current revision. Runners executed on 2 December 2026; the app UI tests on that run failed for the reasons in Actions scheduling.
+- A green hosted CI run of the current revision. On 6 December 2026 every job passed except one macOS UI case, and the run of its fix is pending, as described in Actions scheduling.
 - Permanent owner-approved bundle and document identifiers, Apple Developer signing, App Store Connect configuration, and TestFlight distribution.
 - Physical iPhone and Mac validation, manual VoiceOver checks, real notification delivery, large-file and low-storage behavior, and scrypt memory-pressure testing.
 - Two weeks of real-property use with verified independent copies. Keep the exchange specification in draft until the V1 gates are met.

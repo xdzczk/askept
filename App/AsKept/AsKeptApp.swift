@@ -5,6 +5,11 @@ import AppKit
 
 @main
 struct AsKeptApp: App {
+    /// UI tests pass this so a large development display still uses the short window that clips an uncapped rule sheet.
+    private var shortWindow: Bool {
+        ProcessInfo.processInfo.arguments.contains("--test-short-window")
+    }
+
     var body: some Scene {
         WindowGroup("AsKept", id: "library") {
             LibraryWindow()
@@ -14,7 +19,7 @@ struct AsKeptApp: App {
         }
         #if os(macOS)
         .defaultLaunchBehavior(.presented)
-        .defaultSize(width: 1040, height: 740)
+        .defaultSize(width: 1040, height: shortWindow ? 660 : 740)
         #endif
     }
 }
@@ -50,8 +55,8 @@ private struct LibraryWindow: View {
 }
 
 #if os(macOS)
-/// Publishes the window id UI tests look for. SwiftUI on macOS 26 does not derive
-/// `library-AppWindow-` from the scene id; macOS 27 does. Setting it here covers both.
+/// Gives the library window the `library-AppWindow-` identifier UI tests look for
+/// when SwiftUI has not already supplied one.
 private struct LibraryWindowIdentity: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { WindowIdentityView() }
     func updateNSView(_ nsView: NSView, context: Context) {
