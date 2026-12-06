@@ -350,8 +350,8 @@ final class SmokeTests: XCTestCase {
 
     private func tapText(_ title: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let menuItem = app.menuItems[title].firstMatch
-        let button = app.buttons[title].firstMatch
-        let text = app.staticTexts[title].firstMatch
+        let button = control(.button, titled: title, in: app)
+        let text = control(.staticText, titled: title, in: app)
         let deadline = Date().addingTimeInterval(8)
         while Date() < deadline {
             if ready(menuItem) {
@@ -369,6 +369,18 @@ final class SmokeTests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         }
         tapElement(button.exists ? button : text, file: file, line: line)
+    }
+
+    private func control(_ type: XCUIElement.ElementType, titled title: String, in app: XCUIApplication) -> XCUIElement {
+        #if os(macOS)
+        // A Mac with a Touch Bar repeats alert buttons there, and those copies cannot be clicked.
+        let outsideTouchBar = app.children(matching: .any).matching(NSPredicate(
+            format: "elementType != %d", XCUIElement.ElementType.touchBar.rawValue
+        ))
+        return outsideTouchBar.descendants(matching: type)[title].firstMatch
+        #else
+        return app.descendants(matching: type)[title].firstMatch
+        #endif
     }
 
     private func ready(_ item: XCUIElement) -> Bool {
