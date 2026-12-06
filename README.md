@@ -161,7 +161,7 @@ xcodebuild test \
 
 ## CI
 
-The CI workflow runs on GitHub-hosted runners for pull requests and for pushes to `main`. On 6 December 2026 the package jobs and the iOS Simulator app job passed. The macOS app UI tests fail at launch on the hosted macOS 26 runner and pass locally on macOS 27; the cause is open. [CI workflow](.github/workflows/ci.yml) · [V1 validation status](docs/V1_STATUS.md#actions-scheduling)
+The CI workflow runs on GitHub-hosted runners for pull requests and for pushes to `main`. On 6 December 2026 the package jobs and the iOS Simulator app job passed, and 7 of the 8 macOS UI cases passed on the hosted macOS 26 runner. The fix for the eighth passes locally, and its hosted run is pending. [CI workflow](.github/workflows/ci.yml) · [V1 validation status](docs/V1_STATUS.md#actions-scheduling)
 
 | Job | What it does |
 | --- | --- |
