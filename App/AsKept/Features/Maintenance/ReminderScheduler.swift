@@ -47,7 +47,10 @@ final class ReminderScheduler {
                 guard enabled else { return [] }
                 let ids: [EntityID]
                 do { ids = try library.recordIDs() }
-                catch { return [] }
+                catch {
+                    Diagnostics.failure("list records for reminders", error)
+                    return []
+                }
 
                 var sources: [NotificationPlan.Source] = []
                 var zones: [EntityID: String] = [:]
@@ -59,6 +62,7 @@ final class ReminderScheduler {
                     } catch {
                         // Without a reliable reading this record contributes no new requests.
                         // The old requests are removed below alongside any other obsolete reminders.
+                        Diagnostics.failure("read reminders", error)
                         continue
                     }
                 }
@@ -87,10 +91,14 @@ final class ReminderScheduler {
                 for request in requests {
                     if let zone = zones[request.identifier] {
                         do { try await center.add(request, timeZone: zone) }
-                        catch { self.lastProblem = String(localized: "Some reminders could not be scheduled. AsKept will try again when it opens.") }
+                        catch {
+                            Diagnostics.failure("schedule reminder", error)
+                            self.lastProblem = String(localized: "Some reminders could not be scheduled. AsKept will try again when it opens.")
+                        }
                     }
                 }
             } catch {
+                Diagnostics.failure("notification permission", error)
                 self.lastProblem = String(localized: "AsKept could not check notification permission.")
             }
         }

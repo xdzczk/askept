@@ -119,15 +119,13 @@ final class SmokeTests: XCTestCase {
         #if os(iOS)
         reviewDestination("Property", icon: "house", in: app)
         #endif
-        tap("propertySwitcher", in: app)
-        tapText("00000000-0000-4000-8000-000000000001", in: app)
+        chooseProperty("00000000-0000-4000-8000-000000000001", named: "00000000-0000-4000-8000-000000000001", in: app)
         XCTAssertTrue(element("retryUnavailableProperty", in: app).waitForExistence(timeout: 20))
         XCTAssertTrue(element("propertySwitcher", in: app).exists)
         XCTAssertFalse(app.staticTexts["All clear"].exists)
         tap("retryUnavailableProperty", in: app)
         XCTAssertTrue(element("retryUnavailableProperty", in: app).waitForExistence(timeout: 6))
-        tap("propertySwitcher", in: app)
-        tapText("Brīvības nams", in: app)
+        chooseProperty("00000000-0001-7000-8000-000000000000", named: "Brīvības nams", in: app)
         XCTAssertTrue(element("retryUnavailableProperty", in: app).waitForNonExistence(timeout: 6))
     }
 
@@ -280,9 +278,12 @@ final class SmokeTests: XCTestCase {
     }
 
     private func libraryWindows(in app: XCUIApplication) -> XCUIElementQuery {
-        // macOS can expose the library window as a dialog while it is inactive.
+        // The app assigns `library-AppWindow-` because macOS 26 does not derive it from the scene id.
+        // An inactive library window can also be exposed as a dialog rather than a window.
         app.children(matching: .any).matching(NSPredicate(
-            format: "identifier BEGINSWITH %@", "library-AppWindow-"
+            format: "identifier BEGINSWITH %@ OR (title == %@ AND (elementType == %d OR elementType == %d))",
+            "library-AppWindow-", "AsKept",
+            XCUIElement.ElementType.window.rawValue, XCUIElement.ElementType.dialog.rawValue
         ))
     }
 
@@ -313,21 +314,60 @@ final class SmokeTests: XCTestCase {
         tapElement(element(id, in: app), file: file, line: line)
     }
 
-    private func tapText(_ title: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
-        #if os(macOS)
+    private func chooseProperty(_ id: String, named title: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        tap("propertySwitcher", in: app, file: file, line: line)
+        let identified = element("propertyOption-\(id)", in: app)
         let menuItem = app.menuItems[title].firstMatch
-        if menuItem.exists {
-            tapElement(menuItem, file: file, line: line)
-            return
+        let button = app.buttons[title].firstMatch
+        let deadline = Date().addingTimeInterval(8)
+        while Date() < deadline {
+            if ready(identified) {
+                tapElement(identified, file: file, line: line)
+                return
+            }
+            if ready(menuItem) {
+                tapElement(menuItem, file: file, line: line)
+                return
+            }
+            if ready(button), button.identifier != "propertySwitcher" {
+                tapElement(button, file: file, line: line)
+                return
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         }
-        #endif
+        tapElement(identified, file: file, line: line)
+    }
+
+    private func tapText(_ title: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let menuItem = app.menuItems[title].firstMatch
         let button = app.buttons[title].firstMatch
         let text = app.staticTexts[title].firstMatch
-        if button.exists {
-            tapElement(button, file: file, line: line)
-        } else {
-            tapElement(text, file: file, line: line)
+        let deadline = Date().addingTimeInterval(8)
+        while Date() < deadline {
+            if ready(menuItem) {
+                tapElement(menuItem, file: file, line: line)
+                return
+            }
+            if ready(button) {
+                tapElement(button, file: file, line: line)
+                return
+            }
+            if ready(text) {
+                tapElement(text, file: file, line: line)
+                return
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         }
+        tapElement(button.exists ? button : text, file: file, line: line)
+    }
+
+    private func ready(_ item: XCUIElement) -> Bool {
+        guard item.exists else { return false }
+        #if os(macOS)
+        return item.isHittable
+        #else
+        return true
+        #endif
     }
 
     private func tapElement(_ item: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
@@ -335,6 +375,10 @@ final class SmokeTests: XCTestCase {
         guard item.exists else { return }
         #if os(macOS)
         if !item.isHittable, let runningApp { foreground(runningApp, reactivate: true) }
+        if !item.isHittable {
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: item)
+            _ = XCTWaiter.wait(for: [ready], timeout: 2)
+        }
         XCTAssertTrue(item.isHittable, "The element exists but its window did not provide a hit point", file: file, line: line)
         item.click()
         #else

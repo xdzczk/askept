@@ -79,6 +79,7 @@ import Testing
     #expect(opened.property.snapshot?.events.count == (before ?? 0) + 1)
     let removed = opened.property.snapshot?.events.filter { $0.kind.rawValue == "removed" && $0.subject == .component(windows.id) }
     #expect(removed?.count == 1)
+    #expect(removed?.first?.title == "Windows retired")
     opened.property.stop()
 }
 

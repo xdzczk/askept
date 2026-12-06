@@ -109,12 +109,7 @@ struct SplitShell: View {
             Section {
                 AsKeptSignature()
                     .padding(.vertical, RecordSpacing.tight)
-                Picker(selection: Bindable(library).selectedID) {
-                    RecordPickerOptions(records: library.records)
-                } label: {
-                    Text("Property").foregroundStyle(BrandColor.primaryText)
-                }
-                .accessibilityIdentifier("propertySwitcher")
+                RecordSwitcher(library: library)
             }
             Section {
                 item(.now, "Now", icon: "calendar.badge.clock")
@@ -205,20 +200,42 @@ struct SplitShell: View {
     }
 }
 
-struct RecordPickerOptions: View {
-    let records: [RecordSummary]
+/// A menu rather than a toolbar picker. On iOS 26 a toolbar `Picker` is exposed to accessibility
+/// as a control that does not present its options, so the property list could not be operated.
+struct RecordSwitcher: View {
+    let library: LibraryScreenModel
 
     var body: some View {
-        ForEach(records.filter { $0.issue == nil }) { record in
-            Text(record.name).tag(Optional(record.id))
-        }
-        if records.contains(where: { $0.issue != nil }) {
-            Section("Unavailable on this device") {
-                ForEach(records.filter { $0.issue != nil }) { record in
-                    Label(record.name, systemImage: "exclamationmark.circle").tag(Optional(record.id))
+        Menu {
+            ForEach(library.records.filter { $0.issue == nil }) { record in
+                option(record)
+            }
+            if library.records.contains(where: { $0.issue != nil }) {
+                Section("Unavailable on this device") {
+                    ForEach(library.records.filter { $0.issue != nil }) { record in
+                        option(record, unavailable: true)
+                    }
                 }
             }
+        } label: {
+            Text(library.records.first { $0.id == library.selectedID }?.name ?? String(localized: "Property"))
         }
+        .accessibilityIdentifier("propertySwitcher")
+    }
+
+    private func option(_ record: RecordSummary, unavailable: Bool = false) -> some View {
+        Button {
+            library.selectedID = record.id
+        } label: {
+            if unavailable {
+                Label(record.name, systemImage: "exclamationmark.circle")
+            } else if library.selectedID == record.id {
+                Label(record.name, systemImage: "checkmark")
+            } else {
+                Text(record.name)
+            }
+        }
+        .accessibilityIdentifier("propertyOption-\(record.id.rawValue)")
     }
 }
 

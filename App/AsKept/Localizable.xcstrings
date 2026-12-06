@@ -5,6 +5,7 @@
     "%@ and %lld more": {},
     "%@ ends %@": {},
     "%@ installed": {},
+    "%@ retired": {},
     "%@ is due on %@.": {},
     "%@ is due soon, on %@.": {},
     "%@ was skipped. It was not done.": {},

@@ -114,6 +114,16 @@ struct RecordFilterSummary: View {
     }
 }
 
+enum RecordOrder {
+    /// Finder-style order for the reader's locale, including "Room 2" before "Room 10".
+    /// Names that collate together fall back to code-point order so the result is total.
+    static func ascending(_ lhs: String, _ rhs: String, locale: Locale = .current) -> Bool {
+        let order = lhs.compare(rhs, options: [.caseInsensitive, .numeric], locale: locale)
+        if order == .orderedSame { return lhs < rhs }
+        return order == .orderedAscending
+    }
+}
+
 extension View {
     @ViewBuilder
     func recordInlineTitle() -> some View {

@@ -31,10 +31,16 @@ The marketing version in the Xcode project is 0.1.0. This file starts with the r
 - Archive and age payloads stream through files. Stored ZIP64 entries support large copies, with independent manifest, blob, and schema verification.
 - Passphrase copies use Swift Crypto with the standard age work factor (256 MiB main allocation) and a 257 MiB KDF limit.
 - The Xcode application builds and runs unit tests in CI for macOS and iOS Simulator.
-- Journal entries, new attachments, and new attachment links update only their affected rows after normal validation. Archive import continues to write a complete verified snapshot.
+- Ordinary edits write the affected rows and search entries after normal validation. Archive import continues to write a complete verified snapshot.
+- Failure reports in the system log use an operation name and an error code. Record contents stay out of the log.
+- SwiftLint and SwiftFormat configuration match the repository, and the macOS CI job runs both.
+- Hosted CI runs once per pull request. Pushes run only on `main`.
 
 ### Fixed
 
+- Names in the property dossier sort in the reader's locale, so "Room 2" stays before "Room 10" and "Ā" is not filed after "Z".
+- Retiring a component stores the event title supplied by the app instead of a fixed English sentence.
+- The macOS library window publishes a stable accessibility identifier, and the property switcher is a menu whose options stay available to UI tests on iOS 26.
 - Restore now asks before replacing a record and publishes a verified replacement atomically. A failed import preserves the existing record.
 - Held records stay read-only, stop maintenance reminders immediately, and rebuild on launch when the reader understands the retained document.
 - Skip previews use the actual action date and match the saved schedule outcome.

@@ -2,7 +2,12 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -11,7 +16,7 @@ jobs:
   macos:
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Build
         run: swift build --package-path Packages/AsKeptKit
       - name: Test
@@ -44,8 +49,12 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/askept-schema"
           "$RUNNER_TEMP/askept-schema/bin/python" -m pip install jsonschema==4.25.1
           "$RUNNER_TEMP/askept-schema/bin/python" Scripts/check-archive-spec.py "$RUNNER_TEMP/askept-archives"
-      - name: Install age
-        run: brew install age
+      - name: Install age, SwiftLint, and SwiftFormat
+        run: brew install age swiftlint swiftformat
+      - name: SwiftLint and SwiftFormat
+        run: |
+          swiftlint lint --strict
+          swiftformat --lint .
       - name: Age interop
         run: python3 Scripts/check-age-interop.py
 
@@ -53,7 +62,7 @@ jobs:
     runs-on: ubuntu-latest
     container: swift:6.2
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: System packages
         run: apt-get update && apt-get install -y libsqlite3-dev python3 age
       - name: Build
@@ -83,7 +92,7 @@ jobs:
       matrix:
         platform: [macOS, iOS Simulator]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Choose destination
         env:
           PLATFORM: ${{ matrix.platform }}

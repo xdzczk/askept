@@ -38,12 +38,12 @@ final class PropertyScreenModel {
                 }
                 if !Task.isCancelled {
                     snapshot = nil
-                    errorMessage = Phrasing.message(for: StoreError.recordChanged)
+                    errorMessage = Phrasing.report(for: StoreError.recordChanged)
                 }
             } catch {
                 guard !Task.isCancelled else { return }
                 snapshot = nil
-                errorMessage = Phrasing.message(for: error)
+                errorMessage = Phrasing.report(for: error)
             }
         }
     }
@@ -55,23 +55,23 @@ final class PropertyScreenModel {
     var spaces: [Space] {
         (snapshot?.spaces ?? []).sorted { lhs, rhs in
             if lhs.sortOrder != rhs.sortOrder { return lhs.sortOrder < rhs.sortOrder }
-            return lhs.name < rhs.name
+            return RecordOrder.ascending(lhs.name, rhs.name)
         }
     }
 
     var systems: [System] {
         (snapshot?.systems ?? []).sorted { lhs, rhs in
             if lhs.sortOrder != rhs.sortOrder { return lhs.sortOrder < rhs.sortOrder }
-            return lhs.name < rhs.name
+            return RecordOrder.ascending(lhs.name, rhs.name)
         }
     }
 
     var components: [Component] {
-        (snapshot?.components ?? []).sorted { $0.name < $1.name }
+        (snapshot?.components ?? []).sorted { RecordOrder.ascending($0.name, $1.name) }
     }
 
     var contacts: [Contact] {
-        (snapshot?.contacts ?? []).sorted { $0.name < $1.name }
+        (snapshot?.contacts ?? []).sorted { RecordOrder.ascending($0.name, $1.name) }
     }
 
     func components(space: EntityID) -> [Component] {
@@ -160,7 +160,9 @@ final class PropertyScreenModel {
         let now = clock.now()
         let eventID = identifiers.next()
         guard let today = today() else { throw FormError.timeZone }
-        try await write { try $0.retireComponent(id, on: .day(today), eventID: eventID, now: now) }
+        let name = snapshot?.components.first { $0.id == id }?.name ?? ""
+        let title = String(localized: "\(name) retired")
+        try await write { try $0.retireComponent(id, on: .day(today), eventID: eventID, now: now, title: title) }
     }
 
     func replace(_ id: EntityID, with draft: ComponentDraft) async throws -> EntityID {
@@ -434,7 +436,7 @@ final class PropertyScreenModel {
             snapshot = try await Task.detached { try store.snapshot() }.value
             errorMessage = nil
         } catch {
-            errorMessage = Phrasing.message(for: error, fallback: String(localized: "AsKept could not read this property."))
+            errorMessage = Phrasing.report(for: error, fallback: String(localized: "AsKept could not read this property."))
         }
     }
 
@@ -449,7 +451,7 @@ final class PropertyScreenModel {
             errorMessage = nil
             await didWrite()
         } catch {
-            errorMessage = Phrasing.message(for: error)
+            errorMessage = Phrasing.report(for: error)
             throw error
         }
     }

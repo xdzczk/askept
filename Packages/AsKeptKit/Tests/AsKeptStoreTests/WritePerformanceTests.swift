@@ -45,7 +45,10 @@ import Testing
 
     let clock = ContinuousClock()
     let database = store.directory.appendingPathComponent("record.sqlite").path
-    let incremental: Set<String> = ["add event", "edit event", "log maintenance", "skip occurrence", "add attachment", "link attachment"]
+    let incremental: Set<String> = [
+        "add event", "edit event", "log maintenance", "skip occurrence", "update component",
+        "add attachment", "link attachment", "update rule", "delete event",
+    ]
     func size(_ path: String) -> Int64 {
         (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? NSNumber)?.int64Value ?? 0
     }

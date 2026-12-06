@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 @main
 struct AsKeptApp: App {
@@ -39,6 +42,40 @@ private struct LibraryWindow: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(BrandColor.background)
         .tint(BrandColor.accent)
+        #if os(macOS)
+        .background { LibraryWindowIdentity() }
+        #endif
         .task { boot = Self.sharedBoot }
     }
 }
+
+#if os(macOS)
+/// Publishes the window id UI tests look for. SwiftUI on macOS 26 does not derive
+/// `library-AppWindow-` from the scene id; macOS 27 does. Setting it here covers both.
+private struct LibraryWindowIdentity: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { WindowIdentityView() }
+    func updateNSView(_ nsView: NSView, context: Context) {
+        (nsView as? WindowIdentityView)?.tagWindow()
+    }
+}
+
+private final class WindowIdentityView: NSView {
+    private static var count = 0
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        tagWindow()
+    }
+
+    func tagWindow() {
+        guard Thread.isMainThread, let window else { return }
+        if window.accessibilityIdentifier().hasPrefix("library-AppWindow-") { return }
+        Self.count += 1
+        let assigned = "library-AppWindow-\(Self.count)"
+        window.setAccessibilityIdentifier(assigned)
+        if window.identifier?.rawValue.hasPrefix("library-AppWindow-") != true {
+            window.identifier = NSUserInterfaceItemIdentifier(assigned)
+        }
+    }
+}
+#endif

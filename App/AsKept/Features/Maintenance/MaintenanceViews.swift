@@ -163,7 +163,7 @@ struct RuleForm: View {
             do {
                 try await save(draft)
                 dismiss()
-            } catch { message = Phrasing.message(for: error) }
+            } catch { message = Phrasing.report(for: error) }
         }
     }
 }
@@ -247,7 +247,7 @@ struct MaintenanceActions: View {
         Task {
             defer { skipping = false }
             do { try await property.skip(ruleID: ruleID, today: preview.actionDate, expected: preview) }
-            catch { message = Phrasing.message(for: error) }
+            catch { message = Phrasing.report(for: error) }
         }
     }
 }
@@ -328,7 +328,7 @@ struct RuleDetail: View {
             do {
                 try await property.deleteRule(id)
                 dismiss()
-            } catch { message = Phrasing.message(for: error) }
+            } catch { message = Phrasing.report(for: error) }
         }
     }
 }

@@ -283,7 +283,7 @@ struct ComponentDetail: View {
         Task {
             defer { working = false }
             do { try await action() }
-            catch { message = Phrasing.message(for: error) }
+            catch { message = Phrasing.report(for: error) }
         }
     }
 }
@@ -395,7 +395,7 @@ struct ComponentForm: View {
             do {
                 try await save(draft)
                 dismiss()
-            } catch { message = Phrasing.message(for: error) }
+            } catch { message = Phrasing.report(for: error) }
         }
     }
 

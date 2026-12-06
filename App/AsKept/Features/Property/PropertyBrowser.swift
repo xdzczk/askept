@@ -30,10 +30,7 @@ struct PropertyBrowser: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: RecordSpacing.section) {
                     if showsSwitcher && library.records.count > 1 {
-                        Picker("Property", selection: Bindable(library).selectedID) {
-                            RecordPickerOptions(records: library.records)
-                        }
-                        .accessibilityIdentifier("propertySwitcher")
+                        RecordSwitcher(library: library)
                     }
                     identity(snapshot.property)
                     if !property.isHeld { maintenance(property, wide: columns == 3) }

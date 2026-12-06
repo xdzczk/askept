@@ -33,6 +33,7 @@ final class LibraryScreenModel {
         do {
             _ = try await Task.detached { try library.removeAbandonedStaging() }.value
         } catch {
+            Diagnostics.failure("clear abandoned staging", error)
             restoreNotice = String(localized: "AsKept could not clear some abandoned local files.")
         }
         do {
@@ -48,6 +49,7 @@ final class LibraryScreenModel {
                         guard incoming.fullyUnderstood else { continue }
                         try Self.install(incoming, in: library, destination: .liftHold(local), snapshot: incoming.snapshot, now: now)
                     } catch {
+                        Diagnostics.failure("rebuild held record", error)
                         failures += 1
                     }
                 }
@@ -85,6 +87,7 @@ final class LibraryScreenModel {
             }.value
             defaults.set(String(milliseconds), forKey: key)
         } catch {
+            Diagnostics.failure("collect unused files", error)
             if restoreNotice == nil && restoreError == nil {
                 restoreNotice = String(localized: "AsKept could not clean up some unused file data.")
             }
@@ -146,7 +149,7 @@ final class LibraryScreenModel {
             }
             selectedID = records.first(where: \.canOpen)?.id ?? records.first?.id
         } catch {
-            libraryReadError = Phrasing.message(for: error, fallback: String(localized: "AsKept could not read its local property library."))
+            libraryReadError = Phrasing.report(for: error, fallback: String(localized: "AsKept could not read its local property library."))
         }
     }
 
@@ -166,7 +169,7 @@ final class LibraryScreenModel {
             errorMessage = nil
             return property.id
         } catch {
-            errorMessage = Phrasing.message(for: error)
+            errorMessage = Phrasing.report(for: error)
             throw error
         }
     }
@@ -191,7 +194,7 @@ final class LibraryScreenModel {
             errorMessage = nil
             return snapshot.property.id
         } catch {
-            errorMessage = Phrasing.message(for: error)
+            errorMessage = Phrasing.report(for: error)
             throw error
         }
     }
@@ -204,7 +207,7 @@ final class LibraryScreenModel {
             if selectedID == id { selectedID = nil }
             await reload()
         } catch {
-            errorMessage = Phrasing.message(for: error)
+            errorMessage = Phrasing.report(for: error)
             throw error
         }
     }
@@ -319,7 +322,7 @@ final class LibraryScreenModel {
     func reportRestoreError(_ error: Error) {
         let failure = error as NSError
         guard failure.domain != NSCocoaErrorDomain || failure.code != NSUserCancelledError else { return }
-        restoreError = Phrasing.message(for: error, fallback: String(localized: "AsKept could not open this copy. Check that the file is available and there is enough storage on this device."))
+        restoreError = Phrasing.report(for: error, fallback: String(localized: "AsKept could not open this copy. Check that the file is available and there is enough storage on this device."))
     }
 
     private func inspectRestore(_ file: ImportFile, passphrase: String? = nil) async throws {

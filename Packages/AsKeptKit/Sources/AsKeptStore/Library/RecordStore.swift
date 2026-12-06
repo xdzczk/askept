@@ -200,12 +200,13 @@ public final class RecordStore: Sendable {
         }
     }
 
-    public func retireComponent(_ id: EntityID, on date: PartialDate, eventID: EntityID, now: Instant) throws {
+    public func retireComponent(
+        _ id: EntityID, on date: PartialDate, eventID: EntityID, now: Instant, title: String
+    ) throws {
         try mutate { snapshot in
             guard let index = snapshot.components.firstIndex(where: { $0.id == id }) else { throw StoreError.notFound }
             guard snapshot.components[index].status != .ComponentStatus.retired,
                   snapshot.components[index].replacedByID == nil else { throw StoreError.componentAlreadyRetired }
-            let name = snapshot.components[index].name
             snapshot.components[index].status = .ComponentStatus.retired
             snapshot.components[index].updatedAt = now
             for rule in snapshot.maintenanceRules.indices
@@ -217,7 +218,7 @@ public final class RecordStore: Sendable {
                 Event(
                     id: eventID,
                     kind: .EventKind.removed,
-                    title: "\(name) retired",
+                    title: title,
                     occurredOn: date,
                     subject: .component(id),
                     createdAt: now,
@@ -749,7 +750,10 @@ public final class RecordStore: Sendable {
                                      arguments: [attachment.updatedAt.isoText, id.rawValue])
                 try Schema.advanceRevision(database, modifiedAt: modifiedAt)
             case nil:
-                try SnapshotWriter.replace(database, with: snapshot, modifiedAt: modifiedAt, checkpoint: checkpoint)
+                try checkpoint?.checkpoint("cleared")
+                try SnapshotDiff.apply(database, from: previous, to: snapshot)
+                try Schema.advanceRevision(database, modifiedAt: modifiedAt)
+                try checkpoint?.checkpoint("inserted")
             }
         }
     }

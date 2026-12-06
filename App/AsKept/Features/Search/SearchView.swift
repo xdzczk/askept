@@ -175,6 +175,7 @@ struct SearchView: View {
             return
         } catch {
             guard request == submitted else { return }
+            Diagnostics.failure("search", error)
             finishedQuery = submitted.query
             failed = true
         }
@@ -226,14 +227,24 @@ private struct RecordSearchField: NSViewRepresentable {
 
         init(parent: RecordSearchField) { self.parent = parent }
 
+        // AppKit delivers both callbacks on the main thread. The checker cannot see that,
+        // so the values cross into the main-actor update explicitly.
         func controlTextDidChange(_ notification: Notification) {
-            guard let field = notification.object as? NSSearchField else { return }
-            parent.query = field.stringValue
+            nonisolated(unsafe) let coordinator = self
+            nonisolated(unsafe) let notification = notification
+            MainActor.assumeIsolated {
+                guard let field = notification.object as? NSSearchField else { return }
+                coordinator.parent.query = field.stringValue
+            }
         }
 
         @objc func didSubmit(_ field: NSSearchField) {
-            parent.query = field.stringValue
-            parent.submit()
+            nonisolated(unsafe) let coordinator = self
+            let field = field
+            MainActor.assumeIsolated {
+                coordinator.parent.query = field.stringValue
+                coordinator.parent.submit()
+            }
         }
     }
 }

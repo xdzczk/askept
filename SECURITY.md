@@ -18,4 +18,4 @@ The record is ordinary files in the application's local storage. On iOS that sto
 - If the device is backed up to iCloud without Advanced Data Protection, Apple can technically read that backup, and the record is part of the backup. That is a property of the device backup.
 - Two devices do not share one record. A file carried to a second device is a separate copy, and editing one does not change the other.
 
-Record contents are not written to logs.
+Record contents are not written to logs. A failure is recorded as the operation name and an error code, without names, notes, document text, or passphrases.

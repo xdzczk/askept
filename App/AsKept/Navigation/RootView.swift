@@ -52,9 +52,7 @@ struct RootView: View {
                     Text(message)
                 } actions: {
                     Button("Try again") { Task { await library.retryAccess() } }
-                    Picker("Property", selection: Bindable(library).selectedID) {
-                        RecordPickerOptions(records: library.records)
-                    }
+                    RecordSwitcher(library: library)
                     Button("Settings") { showSettings = true }
                 }
             } else if usesColumns {
@@ -139,10 +137,7 @@ struct RootView: View {
 
     private var unavailableSwitcher: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
-            Picker("Property", selection: Bindable(library).selectedID) {
-                RecordPickerOptions(records: library.records)
-            }
-            .accessibilityIdentifier("propertySwitcher")
+            RecordSwitcher(library: library)
         }
     }
 
@@ -196,7 +191,7 @@ struct RootView: View {
         } catch {
             guard !Task.isCancelled else { return }
             property = nil
-            propertyReadError = Phrasing.message(for: error, fallback: String(localized: "AsKept could not open this local property."))
+            propertyReadError = Phrasing.report(for: error, fallback: String(localized: "AsKept could not open this local property."))
         }
     }
 

@@ -345,7 +345,7 @@ struct DocumentDetail: View {
         Task {
             defer { working = false }
             do { try await action() }
-            catch { message = Phrasing.message(for: error) }
+            catch { message = Phrasing.report(for: error) }
         }
     }
 }
@@ -447,7 +447,7 @@ private struct DocumentDetailsForm: View {
                 try await property.updateDocument(attachment.id, draft: draft)
                 dismiss()
             } catch {
-                message = Phrasing.message(for: error)
+                message = Phrasing.report(for: error)
             }
         }
     }
@@ -532,7 +532,7 @@ private struct LinkChoice: View {
                     try await link()
                     dismiss()
                 } catch {
-                    message = Phrasing.message(for: error)
+                    message = Phrasing.report(for: error)
                 }
             }
         }
