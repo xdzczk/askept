@@ -7,4 +7,9 @@ CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY = -
 DEVELOPMENT_TEAM =
 
+// A build otherwise rewrites the string catalogs in the source tree. English
+// text comes from the Swift literals. Turn extraction on for one build when
+// adding a translation, then review the catalog before committing it.
+SWIFT_EMIT_LOC_STRINGS = NO
+
 #include? "Local.xcconfig"
